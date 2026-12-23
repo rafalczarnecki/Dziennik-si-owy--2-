@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#C8102E">
+<title>Dziennik siłowy 2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/*STYLE*/
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top"><h1>Dziennik siłowy 2</h1><span class="meta" id="count"></span></header>
+  <div class="stick">
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="trening">Trening</button>
+    <button role="tab" data-tab="historia">Historia</button>
+    <button role="tab" data-tab="postepy">Analiza</button>
+    <button role="tab" data-tab="kopia">Ustawienia</button>
+  </nav>
+  <div class="clock" id="clock" hidden aria-live="off"></div>
+  </div>
+  <main id="view"></main>
+</div>
+<div class="timer" id="timer"><div class="in">
+  <div class="t" id="tval">2:00<small>przerwa</small></div>
+  <button id="tminus" aria-label="Skróć o 30 sekund">−30</button>
+  <button id="tplus" aria-label="Wydłuż o 30 sekund">+30</button>
+  <button id="tstop" aria-label="Zakończ przerwę">✕</button>
+</div></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+/*SKRYPT*/
+</script>
+</body>
+</html>

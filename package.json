@@ -1,0 +1,12 @@
+{
+  "name": "dziennik-silowy-2",
+  "private": true,
+  "description": "Dziennik siłowy 2: aplikacja PWA do treningu siłowego",
+  "scripts": {
+    "test": "node tests/app.test.js && node tests/collide.js",
+    "test:app": "node tests/app.test.js",
+    "test:anim": "node tests/collide.js",
+    "build": "python3 tools/build.py"
+  },
+  "devDependencies": { "jsdom": "29.1.1" }
+}
