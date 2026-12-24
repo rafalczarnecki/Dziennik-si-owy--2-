@@ -16,6 +16,7 @@ function installAll(){
   BUILTIN.forEach(installPlan);
   Object.values(S.userPlans||{}).forEach(p=>{try{if(!validatePlan(p).err)installPlan(p)}catch(e){}});
   rebuildSyl();
+  try{macroFix()}catch(e){}
   if(!PLANS[S.plan]){S.plan=PLANS[S.prevPlan]?S.prevPlan:Object.keys(PLANS).pop();S.day=0}
   if(!PLANS[S.plan].days[S.day])S.day=0;
 }
@@ -25,6 +26,8 @@ function validatePlan(o){
   if(!/^[a-z0-9_-]{1,24}$/i.test(o.id||''))return bad('Plan nie ma poprawnego identyfikatora (id).');
   if(!o.name)return bad('Plan nie ma nazwy.');
   if(!Array.isArray(o.days)||!o.days.length||o.days.length>7)return bad('Plan musi mieć od 1 do 7 dni treningowych.');
+  const wk=o.weeks==null?4:o.weeks;if(!Number.isInteger(wk)||wk<1||wk>16)return bad('Liczba tygodni musi być od 1 do 16.');
+  for(const [k,l] of [['light','lżejszy tydzień'],['test','tydzień testu']])if(o[k]!=null&&(typeof o[k]!=='object'||!Array.isArray(o[k].weeks)||!o[k].weeks.every(Number.isInteger)))return bad(`Błędny zapis: ${l} („${k}.weeks” musi być listą, np. [4]).`);
   const moves=Object.assign({},MOVES,o.moves||{}), names=new Set();
   const okEx=x=>Array.isArray(x)&&typeof x[0]==='string'&&Number.isInteger(x[1])&&x[1]>=1&&x[1]<=10&&(x[2]==='max'||(Number.isInteger(x[2])&&x[2]>=1&&x[2]<=50));
   for(const [i,d] of o.days.entries()){
@@ -32,7 +35,7 @@ function validatePlan(o){
     for(const x of [...d.ex,...(d.add||[])]){if(!okEx(x))return bad(`Dzień ${d.name}: błędny zapis ćwiczenia ${JSON.stringify(x).slice(0,60)}.`);names.add(x[0])}
     for(const r of [...(d.warmup||[]),...(d.stretch||[])])if(!Array.isArray(r)||!moves[r[0]]||!(r[1]>0))return bad(`Dzień ${d.name}: nieznany ruch rozgrzewki/rozciągania „${r&&r[0]}”.`);
   }
-  Object.values(o.extra||{}).forEach(g=>(g||[]).forEach(day=>(day||[]).forEach(x=>names.add(x[0]))));
+  for(const g of Object.values(o.extra||{})){if(!Array.isArray(g))return bad('Błędny zapis dodatków celu (extra).');for(const day of g){if(day!=null&&!Array.isArray(day))return bad('Błędny zapis dodatków celu (extra).');for(const x of day||[]){if(!okEx(x))return bad(`Dodatki celu: błędny zapis ${JSON.stringify(x).slice(0,60)}.`);names.add(x[0])}}}
   const guide=Object.assign({},G,o.guide||{});
   const ex=(o.extra||{})[S.goal]||(o.extra||{}).sport||[];
   const conf=o.days.map((d,i)=>({d:d.name,c:clashes([...d.ex,...(d.add||[]),...(ex[i]||[])].map(x=>x[0]))})).filter(x=>x.c.length);
@@ -57,6 +60,8 @@ function loadPlan(txt,auto){
   const first=list[list.length-1];
   if(S.plan!==first.id&&!BUILTIN_IDS.includes(S.plan))S.prevPlan=S.plan;
   installAll();
+  // plan z chmury w trakcie treningu: jest na liście bloków, ale nie przełącza ekranu
+  if(auto&&isNew&&(Object.values(S.drafts[dkey()]||{}).some(a=>Array.isArray(a)&&a.some(x=>x&&x.done)))){save();render();ghMark();return toast('Nowy plan z GitHuba: '+list.map(p=>p.name).join(', ')+'. Dokończ trening, a potem wybierz go z listy bloków.')}
   if(S.wantPos&&PLANS[S.wantPos.plan]){Object.assign(S,{plan:S.wantPos.plan,week:S.wantPos.week||1,day:S.wantPos.day||0});delete S.wantPos}
   else if(isNew||(!auto&&!S.sessions.some(x=>x.plan===S.plan))||BUILTIN_IDS.includes(S.plan)){S.plan=first.id;S.day=0;S.week=1}
   if(!auto||isNew)S.tab='trening'; save(); render(); if(!auto||isNew)window.scrollTo(0,0); ghMark();

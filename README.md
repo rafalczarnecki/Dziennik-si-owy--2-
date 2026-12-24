@@ -4,18 +4,19 @@ Osobna aplikacja obok pierwszego Dziennika siłowego. Ma własną pamięć w tel
 
 ## Co się zmieniło względem pierwszej wersji
 
-- **Ciężary na początku bloku** liczą się z powtórzeń razem z zapasem (RIR), więc 1. tydzień jest lżejszy. Zapas rośnie najwyżej o 1 powtórzenie względem ostatniego treningu.
+- **Ciężary na początku bloku** liczą się z powtórzeń razem z zapasem (RIR), więc 1. tydzień jest lżejszy. Zapas rośnie najwyżej o 1 powtórzenie względem ostatniego treningu. Gdy plan chce więcej zapasu niż ostatnio, w 1. tygodniu nic nie jest dokładane.
 - **Zapas 0**, gdy plan chciał co najmniej 1, zatrzymuje dokładanie.
 - **Małe hantle**: gdy najmniejszy skok to ponad 10%, najpierw rosną powtórzenia, potem ciężar.
-- **Za lekkie pierwsze serie** (poniżej 80% najcięższej, bez rampy w planie) są wyrównywane i w „zrobione” liczą się jako pół.
+- **Za lekkie pierwsze serie** (poniżej 80% najcięższej, bez rampy w planie) są wyrównywane i w „zrobione” liczą się jako pół. Najcięższa seria zostaje, gdy ostatnio był zapas co najmniej 1.
 - **Lżejszy tydzień** obejmuje też dodatki celu. Bilans serii pokazuje wtedy zwykły tydzień.
-- **Uwagi**: aplikacja rozpoznaje prostymi regułami ból, prośbę o zostanie przy ciężarze i pogorszoną technikę, pokazuje cytat i powód. Znacznik „Za mało powtórzeń” zatrzymuje dokładanie.
-- **Zastój** jest pokazywany także przy ćwiczeniach pomocniczych (co najmniej 2 tygodnie bez poprawy ciężaru i powtórzeń).
+- **Uwagi**: aplikacja rozpoznaje prostymi regułami ból, prośbę o zostanie przy ciężarze i pogorszoną technikę, pokazuje cytat i powód. Znacznik „Za mało powtórzeń” zatrzymuje dokładanie. Prośba o mniejszy ciężar („odjąć 5 kg”, „zejść do 60 kg”) obniża pola kg. Ból głowy i zakwasy nie są od razu liczone jako ból w ćwiczeniu: aplikacja pyta.
+- **Zastój** jest pokazywany także przy ćwiczeniach pomocniczych (co najmniej 2 tygodnie bez poprawy ciężaru i powtórzeń). Porównywane są treningi z tym samym celem powtórzeń, a rosnący zapas to postęp.
 - **Generator**: nie usuwa jedynego ćwiczenia z podstawowego wzorca (np. rumuńskiego martwego ciągu), liczy postęp w ćwiczeniach „na max”, nie zmienia ćwiczeń, w których nikt nie próbował dołożyć, w sile i szczycie stawia boje na początku, w bloku z testem zmniejsza liczbę serii.
 - **Ocena planu** zgłasza brakujący wzorzec ruchu, a do 10 minut ponad 2 h to uwaga, nie błąd.
-- **Ból** (znacznik albo słowa w uwadze): ćwiczenie pomocnicze odpoczywa 8 tygodni, a przy boju aplikacja pyta w podglądzie bloku, czy go zamienić. Przy niejasnej uwadze dopytuje.
+- **Ból** (znacznik albo słowa w uwadze): ćwiczenie pomocnicze odpoczywa 8 tygodni, a przy boju aplikacja pyta w podglądzie bloku, czy go zamienić. Przy niejasnej uwadze dopytuje. Zamiennik po bólu nie może być trudniejszym ruchem na to samo miejsce.
+- **Gorszy dzień** nie obniża ciężarów: podpowiedź wraca do ostatniego normalnego treningu.
 - **Podwójny krok** tylko do 7,5% ciężaru. Gdy brakuje powtórzeń, pola podpowiadają o 1 więcej niż ostatnio.
-- **Test cyklu** liczy trójkę razem z zapasem, o który aplikacja pyta po tej serii.
+- **Test cyklu** liczy trójkę razem z zapasem, o który aplikacja pyta po tej serii. Start i postęp cyklu mają tę samą miarę: ostatnia seria razem z zapasem (bez wpisu 1).
 - **Usunięte treningi** nie wracają po synchronizacji, także na drugim telefonie. **Linki z planem** pytają o zgodę, a tekst z plików jest czyszczony ze znaczników HTML.
 
 Aplikacja na telefon do prowadzenia treningu siłowego: serie i ciężary, przerwy, rozgrzewka i rozciąganie z odliczaniem, kardio, historia, analiza objętości tygodnia i eksport do analizy.

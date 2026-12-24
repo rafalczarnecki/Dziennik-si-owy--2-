@@ -1,5 +1,5 @@
 // Offline: aplikacja zapisana w telefonie. Przy każdym otwarciu z internetem pobiera najnowszą wersję.
-const C='dziennik2-app-2026-12-24a';
+const C='dziennik2-app-2026-12-24b';
 const FILES=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png'];
 const C3='dziennik2-3d-1'; // widok 3D (biblioteka i postać, ok. 3,7 MB): osobna pamięć, nie kasowana przy aktualizacji aplikacji
 const CP='dziennik2-pose-1'; // rozpoznawanie sylwetki w filmie (ok. 22 MB): osobna pamięć, pobierana przy pierwszym porównaniu

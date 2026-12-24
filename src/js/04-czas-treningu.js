@@ -113,7 +113,7 @@ function longAlert(){
   if(list.length<2)return '';
   const [a,b]=list.slice(-2);
   if(a.dur<=7200||b.dur<=7200||S.longOk[pkey()]===b.date)return '';
-  const pk=pkey(), syl=sylAll(), last=syl.length?syl[syl.length-1][0]:null;
+  const pk=pkey(), syl=sylAll().filter(x=>!Object.entries(musOf(x[0])).some(([m,w])=>w===1&&GOAL().prio.includes(m))), last=syl.length?syl[syl.length-1][0]:null;
   let btn='';
   if(last)btn+=`<button class="ghost" data-sylrm="${esc(last)}" data-ref="${b.date}">Usuń z tego dnia: ${esc(last)}</button>`;
   if(!S.shortRest[pk])btn+=`<button class="ghost" data-short="1" data-ref="${b.date}">Przerwy 90 s na ćwiczeniach pomocniczych</button>`;

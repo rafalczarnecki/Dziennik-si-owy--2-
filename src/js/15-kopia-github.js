@@ -28,13 +28,14 @@ async function ghSync(manual){
     if(g.ok){let rem=null;try{rem=JSON.parse(await g.text())}catch(e){}
       if(rem&&Array.isArray(rem.sessions)){if(mergeDel(rem)){save();render()}
         const have=new Set(S.sessions.map(x=>x.date)),news=(k,p)=>Array.isArray(rem[k])&&rem[k].some(x=>x&&x.d&&!(S[k]||[]).some(y=>y.d===x.d)&&!(p&&isDel(p+x.d)));
-        if(rem.sessions.some(x=>x&&!have.has(x.date)&&!isDel(x.date)&&fixSession(x))||news('cardio','c:')||news('bw')||news('waist')){ghBusy=false;importData(rem,true);return}}}
+        if(rem.sessions.some(x=>x&&!have.has(x.date)&&!isDel(x.date)&&fixSession(x))||news('cardio','c:')||news('bw')||news('waist')||Object.keys(rem.userPlans||{}).some(id=>!(S.userPlans||{})[id]&&!isDel('p:'+id))||(rem.macros||[]).some(m=>{const q=(S.macros||[]).find(x=>x.id===m.id);return !q||(m.plans||[]).length>q.plans.length})){ghBusy=false;importData(rem,true);return}}}
     else if(g.status!==404)throw new Error(ghErr(g.status));
     const o={app:'dziennik-silowy-2',v:3};KEEP.forEach(k=>o[k]=S[k]);
     const stamp=new Date().toLocaleString('pl-PL');
     await ghPut(GHF.data,JSON.stringify(o,null,1),'Kopia z telefonu '+stamp);
     await ghPut(GHF.md,mdExport(),'Eksport dla Claude '+stamp);
-    ghSet({dirty:ghRev===rev?0:1,last:Date.now(),err:''}); // zmiana w trakcie wysyłania: kopia nie jest jeszcze aktualna if(manual)toast('Kopia wysłana na GitHuba');
+    ghSet({dirty:ghRev===rev?0:1,last:Date.now(),err:''}); // zmiana w trakcie wysyłania: kopia nie jest jeszcze aktualna
+    if(manual)toast('Kopia wysłana na GitHuba');
   }catch(e){const m=e&&e.message&&!/fetch|network/i.test(e.message)?e.message:'Brak połączenia z GitHubem. Spróbuję ponownie później.';ghSet({dirty:1,err:m});if(manual)toast(m)}
   finally{ghBusy=false;if((ghAgain||ghRev!==rev)&&!ghCfg().err){ghAgain=false;clearTimeout(ghT);ghT=setTimeout(()=>ghSync(),500)}if(S.tab==='kopia')render()}
 }

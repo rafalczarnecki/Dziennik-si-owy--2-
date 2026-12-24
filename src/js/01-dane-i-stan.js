@@ -104,7 +104,7 @@ const ALT={
   'Nordic curl':['Uginanie podudzi leżąc','Rumuński martwy ciąg']
 };
 
-const VER='2026-12-24a';
+const VER='2026-12-24b';
 // Osobna aplikacja: własny klucz pamięci. Strony z tego samego adresu (np. github.io) dzielą pamięć przeglądarki,
 // więc klucz starej aplikacji (OLDKEY) jest tu wyłącznie czytany, nigdy zapisywany.
 const KEY='dziennik-silowy-2-v1', OLDKEY='dziennik-silowy-v1';
@@ -123,7 +123,7 @@ function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.is
   s.sessions=s.sessions.filter(x=>x&&typeof x==='object'&&!isNaN(Date.parse(x.date)));
   s.sessions.forEach(x=>{x.ex=(Array.isArray(x.ex)?x.ex:[]).filter(e=>e&&typeof e.name==='string');x.ex.forEach(e=>{e.sets=(Array.isArray(e.sets)?e.sets:[]).filter(z=>z&&typeof z==='object');if(e.note&&!Array.isArray(e.note.tags))e.note.tags=[]})});
   s.sessions.forEach(x=>(x.ex||[]).forEach(e=>{if(BWX.includes(e.name))e.sets.forEach(z=>{z.w=null;(z.parts||[]).forEach(q=>q.w=null)})}));
-  return Object.assign(fresh(),s)}}catch(e){}return fresh()}
+  return Object.assign(fresh(),s)}}catch(e){try{const raw=localStorage.getItem(KEY);if(raw)localStorage.setItem(KEY+'-uszkodzone',raw)}catch(q){}}return fresh()}
 let S=load();
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Nie udało się zapisać danych w telefonie')}}
 
@@ -154,9 +154,13 @@ function repsThen(s,e){
   const w=e.sets.filter(q=>!q.top&&q.r&&!(q.parts&&q.parts.length)).map(q=>q.r);
   return w.length>=2&&w.every(r=>r===w[0])?w[0]:null;
 }
-function lastFor(name){for(let i=S.sessions.length-1;i>=0;i--){const s=S.sessions[i],e=s.ex.find(x=>x.name===name);if(e&&e.sets.length&&!wasLight(s,e)){
+// po gorszym dniu (nie po bólu) punktem wyjścia jest ostatni normalny trening z 5 tygodni, jeśli był cięższy
+function lastFor(name){let bd=null;for(let i=S.sessions.length-1;i>=0;i--){const s=S.sessions[i],e=s.ex.find(x=>x.name===name);if(e&&e.sets.length&&!wasLight(s,e)){
+  const z=e.note&&(e.note.tags||[]).includes('zle')&&!isPain(e),pw=q=>q.sets.some(x=>x.w)?Math.max(...q.sets.map(x=>x.w||0)):q.sets.reduce((a,x)=>a+(x.r||0),0)/q.sets.length;
+  if(!bd&&z){const p=S.sessions.slice(0,i).reverse().find(q=>{const f=q.ex.find(x=>x.name===name);return f&&f.sets.length&&!wasLight(q,f)&&!badDay(f)}),f=p&&p.ex.find(x=>x.name===name);if(f&&Date.parse(s.date)-Date.parse(p.date)<35*864e5&&pw(f)>pw(e)){bd=s;continue}}
+  if(bd&&badDay(e))continue;
   const la=e.sets.filter(x=>!x.top&&x.rir!=null).pop(), D=PLANS[s.plan]&&PLANS[s.plan].days[s.day], px=D&&D.ex.find(q=>q[0]===name||q[0]===e.from), sy=!px&&((SYL[s.plan]||[])[s.day]||[]).some(q=>q[0]===name);
-  return{date:s.date,sets:e.sets,reps:repsThen(s,e),bad:!!badDay(e),rirA:la?la.rir:null,rirT:px?rirFor(px,s.week):sy?1.5:null,
+  return{date:s.date,sets:e.sets,reps:repsThen(s,e),bad:!!bd||!!badDay(e),back:!!bd,rirA:la?la.rir:null,rirT:px?rirFor(px,s.week):sy?1.5:null,
     nb:s.plan!==S.plan||(s.cycle||1)!==(S.cycles[S.plan]||1),nr:noteRead(e.note)}}}return null}
 // zapas w ostatniej serii względem planu: −1 = za mały (zostań przy ciężarze), +1 = duży zapas (podwójny krok), 0 = zgodnie z planem albo brak wpisu
 // zapas 0, gdy plan chciał zostawić co najmniej 1 powtórzenie, też zatrzymuje dokładanie

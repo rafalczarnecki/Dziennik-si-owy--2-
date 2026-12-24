@@ -70,14 +70,17 @@ function exHist(n,cur){
   const bi=last?same.reduce((k,p,i)=>last.t-p.t>=13*864e5?i:k,-1):-1, win=bi<0?[]:same.slice(bi);
   const stalled=win.length>=3&&!win.slice(1).some(p=>better(win[0],p)), weeks=win.length?Math.round((last.t-win[0].t)/(7*864e5)):0;
   const idle=stalled&&win.every(p=>p.top===win[0].top&&!p.cut&&(p.reps==null||p.minR>=p.reps)&&p.rir!==0);
-  const sc=same.filter(p=>p.plan===(last&&last.plan)), up=f=>(sc[sc.length-1][f]-sc[0][f])/(sc[0][f]||1), prog=sc.length>=2?Math.max(up('v'),up('work')):null;
-  return {n:pts.length,inCur:pts.filter(p=>p.plan===cur).length,blocks:new Set(pts.map(p=>p.plan)).size,last,stalled,idle,weeks,prog,lastT:last?last.t:0};
+  const sc=same.filter(p=>p.plan===(last&&last.plan)), up=f=>(sc[sc.length-1][f]-sc[0][f])/(sc[0][f]||1), prog=sc.length>=2?Math.max(up('v'),up('work'),sc.every(p=>p.rir!=null)?up('vr'):-1):null;
+  return {n:pts.length,inCur:pts.filter(p=>p.plan===cur).length,flat3:(()=>{const ids=[...new Set(pts.map(p=>p.plan))].slice(-3),kk=pts.filter(p=>ids.includes(p.plan)),rr=kk.every(p=>p.rir!=null)?'vr':'v',b=ids.map(id=>Math.max(...kk.filter(p=>p.plan===id&&p.kg===last.kg).map(p=>p[rr]),0));return ids.length===3&&ids[2]===cur&&b[0]>0&&Math.max(b[1],b[2])<=b[0]*1.01})(),last,stalled,idle,weeks,prog,lastT:last?last.t:0};
 }
 // ćwiczenie „na max” w planie tamtego treningu: liczba powtórzeń się zmienia, więc nie dzieli historii na osobne zakresy
 function isMaxEx(s,e){const D=PLANS[s.plan]&&PLANS[s.plan].days[s.day];const x=D&&D.ex.find(q=>q[0]===e.name||q[0]===e.from)||((SYL[s.plan]||[])[s.day]||[]).find(q=>q[0]===e.name);return x?x[2]==='max':BWX.includes(e.name)}
 // łagodniejsze warianty bojów, gdy po zgłoszonym bólu wybierzesz zamianę (żadnego trudniejszego, np. z deficytu)
 const PAINALT={'Przysiad':['Przysiad goblet','Hack squat','Wypychanie nóg na suwnicy'],'Martwy ciąg klasyczny':['Martwy ciąg z bloków','Martwy ciąg z trap bar'],'Martwy ciąg sumo':['Martwy ciąg z bloków','Martwy ciąg z trap bar'],'Martwy ciąg z trap bar':['Martwy ciąg z bloków'],
   'Wyciskanie touch and go':['Wyciskanie hantli chwytem neutralnym','Floor press','Wyciskanie hantli'],'Wyciskanie leżąc (WLZ)':['Wyciskanie hantli chwytem neutralnym','Floor press','Wyciskanie hantli']};
+// po bólu w ćwiczeniu pomocniczym: łagodniejsze zamienniki i lista tych, których wtedy nie proponujemy
+const PAINACC={'Rumuński martwy ciąg':['Hip thrust'],'Wyciskanie leżąc wąsko':['Wyciskanie hantli chwytem neutralnym','Floor press'],'Wejścia na skrzynię':['Wypychanie nóg na suwnicy','Hack squat'],'Uginanie podudzi leżąc':['Uginanie podudzi siedząc']};
+const PAINNO=['Good morning','JM press','Nordic curl','Pompki na poręczach','Wykroki chodzone','Przysiad bułgarski','Martwy ciąg z deficytu'];
 const PHASE={acc:'Akumulacja',int:'Siła',real:'Szczyt i test'};
 // ---------- cykl kilku bloków ----------
 // Cykl to 3 bloki po 4 tygodnie (ok. 12 tygodni, tyle co przegląd z Claude): akumulacja → siła → szczyt z tygodniem testu.
@@ -86,8 +89,10 @@ const MACRO_N=3, MPH=['acc','int','real'];
 function macroPos(){const ms=S.macros||[];for(let k=ms.length-1;k>=0;k--){const m=ms[k],i=m.plans.indexOf(S.plan);if(i>=0)return i<MACRO_N-1?{m,idx:i+1}:{m:null,idx:0}}return {m:null,idx:0}}
 const macroOf=id=>(S.macros||[]).find(m=>m.plans.includes(id))||null;
 // najlepsze szacowane 1RM z serii do 12 powt. (bez lżejszych tygodni, testu i gorszych dni), w przedziale dat
+// szac. 1RM z treningu: ostatnia seria z zapasem (bez wpisu 1, jak w teście), wcześniejsze z zapasem tylko, gdy jest wpisany
+const e1ses=e=>{const w=e.sets.filter(x=>x.w&&x.r&&x.r<=12);return Math.max(0,...w.map((x,i)=>e1rir(x,i===w.length-1?1:0)))};
 function bestE1(name,from=0,to=Infinity,plans){let b=0;S.sessions.forEach(s=>{const t=Date.parse(s.date);if(t<from||t>to||plans&&!plans.includes(s.plan))return;const e=s.ex.find(x=>x.name===name);
-  if(!e||badDay(e)||wasLight(s,e))return;e.sets.forEach(x=>{if(x.w&&x.r&&x.r<=12)b=Math.max(b,e1rm(x.w,x.r))})});return b}
+  if(!e||badDay(e)||wasLight(s,e))return;b=Math.max(b,e1ses(e))});return b}
 // wynik testu w cyklu: ciężka trójka razem z zapasem (trójka z zapasem 2 to tyle co 5 powtórzeń do upadku). Bez wpisanego zapasu liczymy 1, dolną granicę z instrukcji
 function testE1(m,name){let b=0;S.sessions.forEach(s=>{if(!m.plans.includes(s.plan)||!isTest(s.plan,s.week))return;const e=s.ex.find(x=>x.name===name);
   if(!e||badDay(e))return;e.sets.forEach((x,i)=>{if(x.w&&x.r&&x.r<=5)b=Math.max(b,x.top||i===0?e1rir(x,1):e1rm(x.w,x.r))})});return b}
@@ -102,12 +107,15 @@ function macroGoals(p){const o={},from=Date.now()-28*864e5,prev=(S.macros||[]).f
 // Nowy cel: najlepszy wynik + ok. 3% w proporcji do tygodni, które zostały do końca cyklu (co najmniej +2,5 kg). Ćwiczenia i ciężary na treningu się nie zmieniają.
 function macroCheck(){const m=macroOf(S.plan);if(!m||m.plans.indexOf(S.plan)<0||isTest(S.plan,S.week))return [];const from=macroStart(m),out=[];
   Object.entries(m.goals||{}).forEach(([n,g])=>{const per=S.sessions.filter(s=>m.plans.includes(s.plan)&&Date.parse(s.date)>=from).map(s=>{const e=s.ex.find(x=>x.name===n);
-      if(!e||badDay(e)||wasLight(s,e))return 0;return Math.max(0,...e.sets.filter(x=>x.w&&x.r&&x.r<=12).map(x=>e1rm(x.w,x.r)))}).filter(Boolean);
+      if(!e||badDay(e)||wasLight(s,e))return 0;return e1ses(e)}).filter(Boolean);
     const best=Math.max(0,...per);if(!(per.filter(v=>v>=g.goal).length>=2||best>=g.goal*1.02))return;
     const wrem=Math.max(2,MACRO_N*4-Math.floor((Date.now()-from)/(7*864e5))),ng=Math.max(g.goal+2.5,Math.ceil(best*(1+.03*wrem/(MACRO_N*4))/2.5)*2.5);
     (g.prev=g.prev||[]).push({goal:g.goal,date:new Date().toISOString(),best:Math.round(best*2)/2});
     out.push(`${n}: cel ${fmt(g.goal)} kg osiągnięty (${fmt(Math.round(best*2)/2)} kg), nowy cel ${fmt(ng)} kg`);g.goal=ng});
   return out}
+// cykle zapisane przed zmianą miary (start i cel bez zapasu): przeliczenie z tych samych treningów, procent celu bez zmian
+function macroFix(){let ch=false;(S.macros||[]).forEach(m=>{if(m.mr)return;m.mr=1;ch=true;const st=macroStart(m);
+  Object.entries(m.goals||{}).forEach(([n,g])=>{if(!g.base)return;const b=bestE1(n,st-28*864e5,st-1)||0;if(!(b>g.base))return;const k=b/g.base;g.base=Math.round(b*2)/2;g.goal=Math.ceil(g.goal*k/2.5-1e-6)*2.5;(g.prev||[]).forEach(q=>{q.goal=Math.ceil(q.goal*k/2.5-1e-6)*2.5})})});return ch}
 function macroStart(m){const t=S.sessions.filter(s=>m.plans.includes(s.plan)).map(s=>Date.parse(s.date));return t.length?Math.min(...t):Date.parse(m.created)}
 // podsumowanie cyklu: na każdy bój start, teraz (najlepsze w cyklu), cel i test
 // najlepszy wynik tylko z treningów tego cyklu (bloki cyklu), żeby starsze cykle nie łapały późniejszych wyników
@@ -164,7 +172,9 @@ function genPlan(opt={}){
   const move=(it,i,j)=>{W[i].items.splice(W[i].items.indexOf(it),1);if(it.ss)W[i].items.forEach(o=>{if(o.ss===it.ss)o.ss=null});it.ss=null;place(it,j)};
   const drop=(it,i)=>{W[i].items.splice(W[i].items.indexOf(it),1);if(it.ss)W[i].items.forEach(o=>{if(o.ss===it.ss)o.ss=null})};
   // kandydaci na zamianę: ten sam wzorzec, nie w tym tygodniu, bez zastoju, bez konfliktu partii w tym dniu; najpierw twoje zamienniki, potem najdawniej robione
-  const cands=(it,i,pat)=>{const p=pat||patOf(it.n),bw=x=>isBW(x)&&!(hist(x).last&&hist(x).last.minR>=8)?1:0;return [...new Set([...(pat?[]:ALT[it.n]||[]),...(MX[p]||[])])]
+  const hurtP=new Set(Object.keys(pref.out).filter(n=>/ból/.test(pref.out[n])).map(patOf));
+  const cands=(it,i,pat)=>candsAll(it,i,pat).filter(x=>!(PAINNO.includes(x)&&(hurtP.has(patOf(x))||hurtP.has(patOf(it.n)))));
+  const candsAll=(it,i,pat)=>{const p=pat||patOf(it.n),bw=x=>isBW(x)&&!(hist(x).last&&hist(x).last.minR>=8)?1:0;return [...new Set([...(pat?[]:ALT[it.n]||[]),...(MX[p]||[])])]
     .filter(c=>c!==it.n&&G[c]&&!MAIN_N.includes(c)&&!pref.out[c]&&!has(c)&&!clashOn(c,i,it)&&(!hist(c).stalled||hist(c).idle)
       &&!(p==='ham'&&(c==='Uginanie podudzi'||isBW(c)&&!hist(c).last)))
     .sort((a,b)=>(pref.moved[a]?1:0)-(pref.moved[b]?1:0)||(pref.liked[b]?1:0)-(pref.liked[a]?1:0)||(ISO_ROT.includes(p)?(MX[p]||[]).indexOf(a)-(MX[p]||[]).indexOf(b):(it.n?(eqOf(a)!==eqOf(it.n))-(eqOf(b)!==eqOf(it.n)):bw(a)-bw(b))||hist(a).lastT-hist(b).lastT))};
@@ -176,11 +186,11 @@ function genPlan(opt={}){
       if(c){say(i,`${o} → ${c}: ${pref.ask[o].why}. Twoja decyzja, lżejszy wariant na ten blok.`);it.n=c;it.fresh=1}
       else say(i,`${o}: zostaje, choć ${pref.ask[o].why}. Zdecyduj poniżej.`);
       return}
-    if(pref.out[it.n]){const c=cands(it,i)[0];if(c){say(i,`${it.n} → ${c}: ${pref.out[it.n]}.`);it.n=c}else{drop(it,i);say(i,`${it.n}: usunięte, bo ${pref.out[it.n]}.`)}return}
+    if(pref.out[it.n]){const hurt=/ból/.test(pref.out[it.n]),c=hurt?(PAINACC[it.n]||[]).find(x=>G[x]&&!has(x)&&!pref.out[x]&&!clashOn(x,i,it))||cands(it,i).find(x=>!PAINNO.includes(x)):cands(it,i)[0];if(c){say(i,`${it.n} → ${c}: ${pref.out[it.n]}.`);it.n=c}else{drop(it,i);say(i,`${it.n}: usunięte, bo ${pref.out[it.n]}.`)}return}
     if(r==='main'||r==='cond')return;
     const h=hist(it.n);
     if(h.idle){if(!idleSaid.has(it.n))say(i,`${it.n}: zostaje. Od ${h.weeks} tygodni ten sam wynik, ale serie są zaliczone, więc aplikacja poprowadzi powtórzeniami zamiast zmieniać ćwiczenie.`);idleSaid.add(it.n);return}
-    if(h.stalled||h.blocks>=3&&h.inCur>=3&&h.prog!=null&&!(h.prog>0.02)){const c=cands(it,i)[0];if(c){say(i,`${it.n} → ${c}: ${h.stalled?`bez poprawy od ${h.weeks} tygodni`:'trzeci blok z rzędu bez postępu'}.`);it.n=c;it.fresh=1}}});
+    if(h.stalled||h.flat3&&h.inCur>=3&&!(h.prog>0.02)){const c=cands(it,i)[0];if(c){say(i,`${it.n} → ${c}: ${h.stalled?`bez poprawy od ${h.weeks} tygodni`:'trzeci blok z rzędu bez postępu'}.`);it.n=c;it.fresh=1}}});
   // 3. tył uda: jedno uginanie i jeden skłon; skłon w dniu najdalej od martwego ciągu
   const isH=it=>patOf(it.n)==='hinge', isC=it=>patOf(it.n)==='ham';
   const dl=W.findIndex(d=>d.items.some(it=>patOf(it.n)==='dead'&&gRole(it)==='main'));
@@ -325,7 +335,7 @@ function genPlan(opt={}){
   const ev=evalPlan(plan,{cur,cal,pref,hist});
   plan.gen.score=ev.score;plan.gen.issues=ev.issues.map(x=>({lv:x.lv,t:x.t}));plan.gen.est=ev.est.map(t=>Math.round(t));
   plan.gen.prio=Object.fromEntries(prio.map(m=>[m,Math.round((ev.vol[m]||0)*2)/2]));
-  return {plan,ev,macro:{id:mp.m?mp.m.id:null,idx,goals:idx===0?macroGoals(plan):JSON.parse(JSON.stringify(mp.m.goals||{}))}};
+  return {plan,ev,macro:{id:mp.m?mp.m.id:null,idx,mr:1,goals:idx===0?macroGoals(plan):JSON.parse(JSON.stringify(mp.m.goals||{}))}};
 }
 
 // ocena planu: 100 punktów minus błędy (15), ostrzeżenia (5) i uwagi (1)
@@ -354,7 +364,7 @@ function evalPlan(p,c={}){
   // brak całego wzorca ruchu to błąd planu, a nie oszczędność czasu
   if(D.length>=2)[[['squat','squatM','uni'],'przysiadu ani ćwiczenia jednonóż'],[['dead','hinge'],'martwego ciągu ani skłonu'],[['bench','close','ohp'],'wyciskania'],[['vpull'],'podciągania ani ściągania'],[['hpull'],'wiosłowania'],[['core','rot'],'ćwiczenia na brzuch']].forEach(([ps,t])=>{if(!all.some(it=>ps.includes(patOf(it.n))))add('err',`Brak ${t} w tygodniu.`)});
   {const P0=cur!==p.id&&PLANS[cur],had=ps=>P0&&P0.days.some((_,i)=>dayEx(cur,i,1).some(x=>ps.includes(patOf(x.ex[0]))));
-   [[['hinge'],'rumuński martwy ciąg lub inny skłon'],[['ham'],'uginanie nóg']].forEach(([ps,t])=>{if(!all.some(it=>ps.includes(patOf(it.n)))&&had(ps))add('err',`Wypadło ćwiczenie na tył uda: ${t}. Było w poprzednim bloku.`)});
+   [[['hinge'],'rumuński martwy ciąg lub inny skłon'],[['ham'],'uginanie nóg']].forEach(([ps,t])=>{if(!all.some(it=>ps.includes(patOf(it.n)))&&had(ps)&&!Object.keys(pref.out).some(n=>ps.includes(patOf(n))&&/ból/.test(pref.out[n])))add('err',`Wypadło ćwiczenie na tył uda: ${t}. Było w poprzednim bloku.`)});
    if(P0&&p.gen&&p.gen.phase==='acc'){const a=all.reduce((q,it)=>q+it.sets,0),b=P0.days.flatMap((_,i)=>dayEx(cur,i,1)).reduce((q,x)=>q+setsFor(x.ex).length,0);if(a<b*.95)add('warn',`Akumulacja ma ${a} serii w tygodniu, a poprzedni blok miał ${b}. Ten blok powinien mieć co najmniej tyle samo.`)}}
   if(hs>=2)add('warn','Tył uda: dwa skłony w tygodniu obok martwego ciągu, za dużo pracy dolnych pleców.');
   D.forEach((d,i)=>{const f=d.filter(it=>isFD(it.n));if(f.length>1)add('warn',`${dn(i)}: dwa ciężkie wyciskania na przednie barki (${f.map(x=>x.n).join(' + ')}).`)});

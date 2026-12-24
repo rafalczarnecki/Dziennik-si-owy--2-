@@ -68,7 +68,7 @@ $('#view').addEventListener('click',async e=>{
   if((t.dataset.genok||t.dataset.gensave)&&GENV){const p=GENV.plan,go=!!t.dataset.genok,M=GENV.macro;S.userPlans=S.userPlans||{};S.userPlans[p.id]=p;
     if(M){S.macros=S.macros||[];
       if(M.idx===0){const last=S.macros[S.macros.length-1];if(last&&!last.plans.some(id=>S.sessions.some(x=>x.plan===id)))S.macros.pop();
-        const n=(S.macros.length?S.macros[S.macros.length-1].n:0)+1;S.macros.push({id:'c'+n,n,created:new Date().toISOString(),plans:[p.id],goals:M.goals});p.gen.macro.id='c'+n}
+        const n=(S.macros.length?S.macros[S.macros.length-1].n:0)+1;S.macros.push({id:'c'+n,n,mr:1,created:new Date().toISOString(),plans:[p.id],goals:M.goals});p.gen.macro.id='c'+n}
       else{const m=S.macros.find(x=>x.id===M.id);if(m){m.plans=m.plans.slice(0,M.idx);m.plans[M.idx]=p.id}}}
     if(go&&S.plan!==p.id&&!BUILTIN_IDS.includes(S.plan))S.prevPlan=S.plan;
     installAll();if(go)Object.assign(S,{plan:p.id,week:1,day:0,tab:'trening'});GENV=null;save();render();window.scrollTo(0,0);ghMark();
@@ -288,7 +288,7 @@ function importData(o,auto){
     if(wasEmpty&&o.plan){if(PLANS[o.plan]||(o.userPlans&&o.userPlans[o.plan]))Object.assign(S,{plan:o.plan,week:o.week||1,day:o.day||0});else S.wantPos={plan:o.plan,week:o.week||1,day:o.day||0}}
     S.migs=[...new Set([...(S.migs||[]),...(o.migs||[])])];
     installAll(); migrate();
-    save(); render(); ghMark(); toast((added?'Dodano treningów: '+added:'Wszystkie treningi z kopii już są w historii')+(bad?`. Pominięto uszkodzone: ${bad}`:''));
+    macroFix();save(); render(); ghMark(); toast((added?'Dodano treningów: '+added:'Wszystkie treningi z kopii już są w historii')+(bad?`. Pominięto uszkodzone: ${bad}`:''));
 }
 $('#view').addEventListener('change',e=>{
   // po skończeniu pisania uwagi: jeśli może chodzić o ból, pokaż pytanie

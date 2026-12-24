@@ -36,17 +36,17 @@ function noteBox(key){
 }
 function metricHistR(name){
   return S.sessions.map(s=>{const e=s.ex.find(x=>x.name===name);if(!e||badDay(e)||wasLight(s,e))return null;let b=0,br=0,vr=0;
-    e.sets.forEach(x=>{if(x.w&&x.r&&x.r<=repLim(name)){const v=e1rm(x.w,x.r);vr=Math.max(vr,e1rir(x));if(v>b){b=v;br=x.r}}});return b?{v:b,vr,r:repsThen(s,e)||br}:null}).filter(v=>v!=null);
+    e.sets.forEach(x=>{if(x.w&&x.r&&x.r<=repLim(name)){const v=e1rm(x.w,x.r);vr=Math.max(vr,e1rir(x));if(v>b){b=v;br=x.r}}});return b?{v:b,vr,k:e.sets.some(x=>!x.top&&x.rir!=null),r:repsThen(s,e)||br}:null}).filter(v=>v!=null);
 }
 const metricHist=name=>metricHistR(name).map(x=>x.v);
 // zastój: dwa ostatnie treningi (tygodnie) nie przebiły wyniku sprzed nich
 function stallInfo(name){
   if(!liftOf(name))return null;
   const all=metricHistR(name), h=all.slice((S.weak[name]||{}).from||0); if(h.length<3)return null;
-  const [A,B,C]=h.slice(-3), a=A.v, b=B.v, c=C.v;
+  const [A,B,C]=h.slice(-3), q=A.k&&B.k&&C.k?'vr':'v', a=A[q], b=B[q], c=C[q]; // zapas liczy się, gdy jest wpisany we wszystkich trzech
   // szacowane 1RM z serii po 6 i po 12 powtórzeń nie jest porównywalne: po zmianie zakresu czekamy na 3 treningi w nowym
-  if(Math.abs(A.r-C.r)>=2||Math.abs(B.r-C.r)>=2)return null;
-  return Math.max(b,c)<=a*1.005?{n:all.length,ref:a,last:c}:null;
+  if(A.r!==C.r||B.r!==C.r)return null;
+  return Math.max(b,c)<=a*1.005?{n:all.length,ref:A.v,last:C.v}:null;
 }
 const pkey=()=>S.plan+'-'+S.day;
 const extrasList=()=>S.extras[pkey()]||[];
