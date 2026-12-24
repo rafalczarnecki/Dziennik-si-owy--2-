@@ -2,7 +2,7 @@
 <html lang="pl">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-2lp/ngTk5OFa88vP9mFH5dVD9DzHs8ba1vb118l8Ns8=' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' data: blob: https://api.github.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-TLydbO7MdQTZ7wrME86ambEiwnW6zxyCZ5lninqgVHg=' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' data: blob: https://api.github.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#C8102E">
 <title>Dziennik siłowy 2</title>
@@ -4678,7 +4678,9 @@ function genPlan(opt={}){
    all().filter(o=>o.it.sets<3&&o.it.sets<(base[o.it.n]||3)).forEach(o=>add(o,7200,'żeby trening zmieścił się w czasie'));
    const fill=(ms,goal,lim,why)=>ms.forEach(m=>{let g2=4;while(g2--&&(vol()[m]||0)<goal(m)){if(!all().filter(o=>musOf(o.it.n)[m]===1&&gRole(o.it)!=='main'&&o.it.sets<4).sort((a,b)=>(b.it.ss?1:0)-(a.it.ss?1:0)||dayT(a.i)-dayT(b.i)).some(o=>add(o,lim,why(m))))break}});
    if(phase!=='real'){fill(Object.keys(MINV).filter(m=>!prio.includes(m)),m=>MINV[m],7200,m=>`żeby zachować minimum pracy na partię (${MG[m].toLowerCase()})`);
-     fill(prio,()=>aim,TCAP+300,m=>`więcej pracy na partię priorytetową (${MG[m].toLowerCase()})`)}
+     fill(prio,()=>aim,TCAP+300,m=>`więcej pracy na partię priorytetową (${MG[m].toLowerCase()})`);
+     // jedna seria ponad to na partię priorytetową, która nadal jest poniżej celu, jeśli dzień skończy się do ok. 1 h 57 min
+     prio.filter(m=>(vol()[m]||0)<aim).sort((x,y)=>(vol()[x]||0)-(vol()[y]||0)).some(m=>all().filter(o=>musOf(o.it.n)[m]===1&&gRole(o.it)!=='main'&&o.it.sets<4).sort((a,b)=>(b.it.ss?1:0)-(a.it.ss?1:0)||dayT(a.i)-dayT(b.i)).some(o=>add(o,7020,`więcej pracy na partię priorytetową (${MG[m].toLowerCase()})`)))}
    else fill(prio,()=>g.vol[0],7200,m=>`żeby partia priorytetowa nie spadła poniżej zakresu celu (${MG[m].toLowerCase()})`)}
   all().forEach(({it,i})=>{if(it.sw&&it.s0!=null&&it.sets!==it.s0)say(i,`${it.n}: ${pl(it.sets,['seria','serie','serii'])} (było ${it.s0}), ${it.sw.t}.`)});
   // kolejność w planie: w sile i szczycie boje na początku (liczy się wynik w bojach), w akumulacji ćwiczenie złożone na partię priorytetową może być pierwsze;
