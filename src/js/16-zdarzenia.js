@@ -36,7 +36,7 @@ $('#view').addEventListener('input',e=>{
   if(cta){S.cues=S.cues||{};const n=cta.dataset.cue,v=cta.value;if(v.trim())S.cues[n]=v;else if(PLANCUES[n])S.cues[n]='';else delete S.cues[n];save();return}
   if(e.target.id==='cmin'||e.target.id==='cnote'){S.cdraft=S.cdraft||{};S.cdraft[e.target.id==='cmin'?'min':'note']=e.target.value;save();return}
   const ta=e.target.closest('textarea[data-note]');
-  if(ta){const n=notes(),k=ta.dataset.note;n[k]=Object.assign(n[k]||{tags:[]},{txt:ta.value});save();return}
+  if(ta){const n=notes(),k=ta.dataset.note;n[k]=Object.assign(n[k]||{tags:[]},{txt:ta.value});delete n[k].pain;save();return}
   const pin=e.target.closest('.part input');
   if(pin){const row=pin.closest('.part'),d=draft(),ei=row.dataset.ex,si=+row.dataset.set,pi=+row.dataset.part;
     const r=((d[ei]=d[ei]||[])[si]=d[ei][si]||{});(r.parts=r.parts||[])[pi]=Object.assign(r.parts[pi]||{},{[pin.dataset.k]:pin.value});save();return}
@@ -57,7 +57,11 @@ function switchPlan(k){const P=PLANS[k],last=[...S.sessions].reverse().find(s=>s
 $('#view').addEventListener('click',async e=>{
   const t=e.target.closest('button'); if(!t)return;
   if(t.dataset.plan&&PLANS[t.dataset.plan])return switchPlan(t.dataset.plan);
-  if(t.dataset.oldcopy){const o=oldData();return o?importData(o,true):toast('Nie znaleziono danych starej aplikacji')}
+  if(t.dataset.oldcopy){const o=oldData();if(!o)return toast('Nie znaleziono danych starej aplikacji');
+    // ten sam blok w obu aplikacjach, a w starej jest nowszy trening: przejmij też tydzień i dzień
+    const nw=x=>Math.max(0,...x.sessions.map(q=>Date.parse(q.date)||0)),move=S.sessions.length&&o.plan===S.plan&&nw(o)>nw(S);
+    importData(o,true);if(move&&PLANS[S.plan].days[o.day]){S.week=o.week||1;S.day=o.day||0;S.cycles=Object.assign({},S.cycles,{[S.plan]:(o.cycles||{})[S.plan]||S.cycles[S.plan]||1});save();render()}return}
+  if(t.dataset.genpain){const [n,v]=t.dataset.genpain.split('|');GPAIN[n]=v;const y=window.scrollY;genOpen(true);window.scrollTo(0,y);return}
   if(t.dataset.gen){return genOpen()}
   if(t.dataset.gendrop){GENV=null;render();return toast('Plan odrzucony')}
   if(t.dataset.goalpm&&GENV){const [n,sg]=t.dataset.goalpm.split('|'),gl=GENV.macro.goals[n];if(gl)gl.goal=Math.max(gl.base,gl.goal+(sg==='+'?2.5:-2.5));return render()}
@@ -88,7 +92,7 @@ $('#view').addEventListener('click',async e=>{
       if(it.ss&&it.first){stopTimer();toast('Od razu: '+it.partner)} else startTimer(it.rest);
     } else {cur.done=false; delete cur.t;}
     (d[ei]=d[ei]||[])[si]=cur; save(); wIn.value=cur.w??''; rIn.value=cur.r??''; row.classList.toggle('done',!!cur.done);
-    if(si===setsFor(ex).length-1){const q=[...document.querySelectorAll('[data-rirq]')].find(x=>x.dataset.rirq===ei);if(q)q.hidden=!cur.done}
+    if(si===setsFor(ex).length-1||s.top){const q=[...document.querySelectorAll('[data-rirq]')].find(x=>x.dataset.rirq===ei);if(q)q.hidden=!cur.done}
     return;
   }
   if(t.dataset.rir){const a=t.dataset.rir.split('|'),v=+a.pop(),si=+a.pop(),ei=a.join('|'),d=draft(),rows=(d[ei]=d[ei]||[]),cur=rows[si]=Object.assign({},rows[si]);
@@ -98,7 +102,7 @@ $('#view').addEventListener('click',async e=>{
   }
   if(t.id==='finish'||t.dataset.finishnow){
     const P=PLANS[S.plan], D=P.days[S.day], d=draft();
-    const ex=dayEx().map(({key,ex:x,orig})=>{const tops=setsFor(x);return{name:x[0],from:orig||undefined,sets:(d[key]||[]).map((r,si)=>r&&r.done?{w:num(r.w),r:num(r.r),top:tops[si]&&tops[si].top||undefined,t:r.t||undefined,rir:r.rir!=null?r.rir:undefined,parts:(r.parts||[]).filter(p=>num(p.r)).map(p=>({w:num(p.w)??num(r.w),r:num(p.r)})).filter((p,_,a)=>a.length)||undefined}:null).filter(Boolean),note:(()=>{const n=notes()[key];return n&&((n.tags&&n.tags.length)||n.txt)?{tags:n.tags||[],txt:(n.txt||'').trim()}:undefined})()}}).filter(x=>x.sets.length||x.note);
+    const ex=dayEx().map(({key,ex:x,orig})=>{const tops=setsFor(x);return{name:x[0],from:orig||undefined,sets:(d[key]||[]).map((r,si)=>r&&r.done?{w:num(r.w),r:num(r.r),top:tops[si]&&tops[si].top||undefined,t:r.t||undefined,rir:r.rir!=null?r.rir:undefined,parts:(r.parts||[]).filter(p=>num(p.r)).map(p=>({w:num(p.w)??num(r.w),r:num(p.r)})).filter((p,_,a)=>a.length)||undefined}:null).filter(Boolean),note:(()=>{const n=notes()[key];return n&&((n.tags&&n.tags.length)||n.txt)?{tags:n.tags||[],txt:(n.txt||'').trim(),...(n.pain!=null?{pain:n.pain}:{})}:undefined})()}}).filter(x=>x.sets.length||x.note);
     if(!ex.length) return toast('Odhacz ✓ przynajmniej jedną serię albo dodaj komentarz');
     if(!twoTap('finish',t,'Dotknij ponownie, aby zapisać'))return;
     armed=null;
@@ -137,16 +141,17 @@ $('#view').addEventListener('click',async e=>{
   if(t.id==='csave'){const c=S.cdraft||{},m=num(c.min);if(!m||m<1||m>600){$('#cmin').focus();return toast('Wpisz czas kardio w minutach')}
     (S.cardio=S.cardio||[]).push({d:new Date().toISOString(),type:c.type||CTYPES[0],min:Math.round(m),feel:c.feel||'',nose:!!c.nose,note:(c.note||'').trim()});
     S.cdraft={type:c.type,feel:'',nose:true,min:'',note:''};save();render();ghMark();return toast('Zapisano kardio')}
-  if(t.dataset.cdel!=null){if(!twoTap('cdel'+t.dataset.cdel,t,'Na pewno? Dotknij ponownie'))return;armed=null;const [gone]=S.cardio.splice(+t.dataset.cdel,1);if(gone)(S.deleted=S.deleted||{})['c:'+gone.d]=Date.now();save();render();ghMark();return toast('Usunięto')}
+  if(t.dataset.cdel!=null){if(!twoTap('cdel'+t.dataset.cdel,t,'Na pewno? Dotknij ponownie'))return;armed=null;const [gone]=S.cardio.splice(+t.dataset.cdel,1);if(gone)markDel('c:'+gone.d);save();render();ghMark();return toast('Usunięto')}
   if(t.dataset.goal){S.goal=t.dataset.goal;rebuildSyl();save();render();ghMark();return toast('Cel: '+GOAL().name)}
   if(t.id==='waistsave'){const v=num($('#waistin').value);if(!v||v<50||v>200)return toast('Wpisz obwód w pasie w cm');(S.waist=S.waist||[]).push({d:new Date().toISOString(),cm:v});save();render();ghMark();return toast('Zapisano obwód w pasie')}
   if(t.id==='planbtn'){return loadPlan($('#planimp').value)}
   if(t.id==='planexp'){const p=PLANSRC[S.plan];return saveFile('plan-'+p.id+'.json',JSON.stringify(p,null,1),'application/json')}
-  if(t.dataset.plandel){if(!twoTap('pdel'+t.dataset.plandel,t,'Usunąć plan? Dotknij ponownie'))return;armed=null;delete S.userPlans[t.dataset.plandel];(S.deleted=S.deleted||{})['p:'+t.dataset.plandel]=Date.now();installAll();save();render();return toast('Plan usunięty. Historia zostaje.')}
+  if(t.dataset.plandel){if(!twoTap('pdel'+t.dataset.plandel,t,'Usunąć plan? Dotknij ponownie'))return;armed=null;delete S.userPlans[t.dataset.plandel];markDel('p:'+t.dataset.plandel);installAll();save();render();ghMark();return toast('Plan usunięty. Historia zostaje.')}
   if(t.id==='bwsave'){const v=num($('#bwin').value);if(!v||v<30||v>250)return toast('Wpisz masę ciała w kg');S.bw.push({d:new Date().toISOString(),kg:v});save();render();ghMark();return toast('Zapisano masę ciała')}
   if(t.dataset.noteopen){noteOpen=t.dataset.noteopen;return render()}
   if(t.dataset.tag){const i=t.dataset.tag.lastIndexOf('|'),k=t.dataset.tag.slice(0,i),id=t.dataset.tag.slice(i+1),n=notes();
     n[k]=n[k]||{tags:[],txt:''};const tg=n[k].tags;n[k].tags=tg.includes(id)?tg.filter(x=>x!==id):[...tg,id];save();return render()}
+  if(t.dataset.notepain){const i=t.dataset.notepain.lastIndexOf('|'),k=t.dataset.notepain.slice(0,i),y=t.dataset.notepain.slice(i+1)==='1',n=notes()[k];if(n){n.pain=y;if(y&&!n.tags.includes('bol'))n.tags=[...n.tags,'bol']}save();return render()}
   if(t.dataset.noteclear){delete notes()[t.dataset.noteclear];noteOpen=null;save();return render()}
   if(t.dataset.addpart){const i=t.dataset.addpart.lastIndexOf('|'),ei=t.dataset.addpart.slice(0,i),si=+t.dataset.addpart.slice(i+1),d=draft();
     const r=((d[ei]=d[ei]||[])[si]=d[ei][si]||{});(r.parts=r.parts||[]).push({});save();render();
@@ -209,7 +214,7 @@ $('#view').addEventListener('click',async e=>{
     const k=pkey(); S.extras[k]=(S.extras[k]||[]).filter(x=>x.name!==t.dataset.rmx);
     delete draft()['x:'+t.dataset.rmx]; save(); render(); return toast('Usunięto z treningu');
   }
-  if(t.dataset.del!=null){ if(!twoTap('del'+t.dataset.del,t,'Na pewno? Dotknij ponownie'))return; armed=null; const [gone]=S.sessions.splice(+t.dataset.del,1); if(gone)(S.deleted=S.deleted||{})[gone.date]=Date.now(); save(); render(); ghMark(); return toast('Trening usunięty') }
+  if(t.dataset.del!=null){ if(!twoTap('del'+t.dataset.del,t,'Na pewno? Dotknij ponownie'))return; armed=null; const [gone]=S.sessions.splice(+t.dataset.del,1); if(gone)markDel(gone.date); save(); render(); ghMark(); return toast('Trening usunięty') }
   if(t.id==='showexp'){const a=$('#exptxt');a.hidden=false;a.value=JSON.stringify((()=>{const o={app:'dziennik-silowy-2',v:3};KEEP.forEach(k=>o[k]=S[k]);return o})());a.focus();a.select();
     let ok=false;try{ok=document.execCommand('copy')}catch(e){}
     if(!ok&&navigator.clipboard){try{await navigator.clipboard.writeText(a.value);ok=true}catch(e){}}
@@ -237,32 +242,57 @@ function importAny(txt,confirmed){
   toast('Nie rozpoznano pliku. Wczytaj kopię zapasową albo plik planu z aplikacji.');
 }
 // teksty z pliku, linku i kopii trafiają do HTML: usuwamy znaki, z których można złożyć znacznik. Pola pisane przez użytkownika są zabezpieczane przy wyświetlaniu.
-const RAWTXT=new Set(['txt','note','profile','cues']);
+const RAWTXT=new Set(['txt','note','profile']);
 function clean(v,k){
   if(typeof v==='string')return RAWTXT.has(k)?v:v.replace(/</g,'‹').replace(/>/g,'›').replace(/"/g,'”');
-  if(Array.isArray(v))return v.map(x=>clean(x,k));
-  if(v&&typeof v==='object'){const o={};Object.keys(v).forEach(q=>{if(q!=='__proto__')o[clean(q)]=clean(v[q],RAWTXT.has(k)?k:q)});return o}
+  if(Array.isArray(v))return v.map(x=>clean(x));
+  // surowe zostają tylko same pola tekstowe (oraz wartości wskazówek), a nie wszystko, co leży pod nimi
+  if(v&&typeof v==='object'){const o={};Object.keys(v).forEach(q=>{if(q!=='__proto__')o[clean(q)]=k==='cues'&&typeof v[q]==='string'?v[q]:clean(v[q],q)});return o}
   return v}
+// trening z pliku, linku albo chmury: poprawiony zapis albo null, gdy brakuje podstaw
+function fixSession(x){
+  const isO=v=>v&&typeof v==='object'&&!Array.isArray(v), nn=v=>v==null||v===''?null:num(v);
+  if(!isO(x)||typeof x.date!=='string'||isNaN(Date.parse(x.date))||!Array.isArray(x.ex)||typeof x.plan!=='string')return null;
+  if(!x.ex.every(e=>isO(e)&&typeof e.name==='string'&&e.name&&Array.isArray(e.sets)&&e.sets.every(isO)))return null;
+  const set=z=>{const o=Object.assign({},z,{w:nn(z.w),r:nn(z.r)});if(z.rir!=null)o.rir=nn(z.rir)??undefined;if(z.parts!=null)o.parts=Array.isArray(z.parts)?z.parts.filter(isO).map(p=>({w:nn(p.w),r:nn(p.r)})):undefined;return o};
+  const ids=TAGS.map(t=>t[0]);
+  return Object.assign({},x,{week:nn(x.week)||1,day:nn(x.day)||0,label:String(x.label||''),ex:x.ex.map(e=>{const o=Object.assign({},e,{sets:e.sets.map(set)});
+    if(e.note!=null){if(isO(e.note)){o.note={tags:(Array.isArray(e.note.tags)?e.note.tags:[]).filter(t=>ids.includes(t)),txt:String(e.note.txt||'')};if(typeof e.note.pain==='boolean')o.note.pain=e.note.pain}else delete o.note}return o})});
+}
+// ---------- usunięcia ----------
+// Znacznik usunięcia i znacznik przywrócenia mają datę; wygrywa późniejszy. Dzięki temu usunięcie przechodzi na drugi telefon, a ręczne przywrócenie nie znika.
+// Klucze: data treningu, 'c:'+data kardio, 'p:'+id planu.
+const isDel=k=>((S.deleted||{})[k]||0)>((S.restored||{})[k]||0);
+const markDel=k=>{(S.deleted=S.deleted||{})[k]=Math.max(Date.now(),((S.restored||{})[k]||0)+1)};
+const markBack=k=>{if((S.deleted||{})[k])(S.restored=S.restored||{})[k]=Math.max(Date.now(),S.deleted[k]+1)};
+function mergeDel(o){let ch=false;
+  ['deleted','restored'].forEach(f=>{const A=S[f]=S[f]||{};Object.entries(o&&o[f]&&typeof o[f]==='object'?o[f]:{}).forEach(([k,t])=>{if(Number.isFinite(t)&&t>(A[k]||0)){A[k]=t;ch=true}})});
+  const n=S.sessions.length+(S.cardio||[]).length;S.sessions=S.sessions.filter(x=>!isDel(x.date));S.cardio=(S.cardio||[]).filter(x=>!isDel('c:'+x.d));
+  Object.keys(S.userPlans||{}).forEach(id=>{if(isDel('p:'+id)&&id!==S.plan&&!S.sessions.some(s=>s.plan===id)){delete S.userPlans[id];ch=true}});
+  return ch||n!==S.sessions.length+S.cardio.length}
 // auto: scalanie w tle albo ze starej aplikacji; pomija to, co tu usunąłeś. Ręczne wczytanie kopii przywraca też usunięte.
 function importData(o,auto){
     o=clean(o);
-    const wasEmpty=!S.sessions.length, del=S.deleted=S.deleted||{}, gone=k=>auto&&del[k];
+    if(auto)mergeDel(o);
+    const wasEmpty=!S.sessions.length, gone=k=>auto&&isDel(k);let bad=0;
     const have=new Set(S.sessions.map(x=>x.date)); let added=0;
-    o.sessions.forEach(x=>{if(x&&x.date&&Array.isArray(x.ex)&&!have.has(x.date)&&!gone(x.date)){S.sessions.push(x);delete del[x.date];added++}});
+    o.sessions.forEach(x0=>{const x=fixSession(x0);if(!x){bad++;return}if(!have.has(x.date)&&!gone(x.date)){S.sessions.push(x);have.add(x.date);markBack(x.date);added++}});
     if(wasEmpty)['bar','plates','syl','acts'].forEach(k=>{if(o[k]!==undefined)S[k]=o[k]});
     S.sessions.sort((a,b)=>Date.parse(a.date)-Date.parse(b.date));
     if(Array.isArray(o.bw)){const hb=new Set(S.bw.map(x=>x.d));o.bw.forEach(x=>{if(!hb.has(x.d))S.bw.push(x)});S.bw.sort((a,b)=>Date.parse(a.d)-Date.parse(b.d))}
-    ['weak','extras','swaps','sylOff','shortRest','cycles','userPlans','cues'].forEach(k=>{if(o[k]&&typeof o[k]==='object'){S[k]=S[k]||{};Object.keys(o[k]).forEach(x=>{if(S[k][x]===undefined&&!(k==='userPlans'&&gone('p:'+x)))S[k][x]=o[k][x]})}});
-    ['cardio','waist'].forEach(k=>{if(Array.isArray(o[k])){S[k]=S[k]||[];const h=new Set(S[k].map(x=>x.d));o[k].forEach(x=>{if(x&&x.d&&!h.has(x.d)&&!(k==='cardio'&&gone('c:'+x.d)))S[k].push(x)});S[k].sort((a,b)=>Date.parse(a.d)-Date.parse(b.d))}});
+    ['weak','extras','swaps','sylOff','shortRest','cycles','userPlans','cues'].forEach(k=>{if(o[k]&&typeof o[k]==='object'){S[k]=S[k]||{};Object.keys(o[k]).forEach(x=>{if(S[k][x]===undefined&&!(k==='userPlans'&&gone('p:'+x))){S[k][x]=o[k][x];if(k==='userPlans')markBack('p:'+x)}})}});
+    ['cardio','waist'].forEach(k=>{if(Array.isArray(o[k])){S[k]=S[k]||[];const h=new Set(S[k].map(x=>x.d));o[k].forEach(x=>{if(x&&x.d&&!h.has(x.d)&&!(k==='cardio'&&gone('c:'+x.d))){S[k].push(x);if(k==='cardio')markBack('c:'+x.d)}});S[k].sort((a,b)=>Date.parse(a.d)-Date.parse(b.d))}});
     if(o.goal&&GOALS[o.goal])S.goal=o.goal;
     if(Array.isArray(o.macros)&&!(S.macros||[]).length)S.macros=o.macros;
     if(o.profile&&!S.profile)S.profile=o.profile;
     if(wasEmpty&&o.plan){if(PLANS[o.plan]||(o.userPlans&&o.userPlans[o.plan]))Object.assign(S,{plan:o.plan,week:o.week||1,day:o.day||0});else S.wantPos={plan:o.plan,week:o.week||1,day:o.day||0}}
     S.migs=[...new Set([...(S.migs||[]),...(o.migs||[])])];
     installAll(); migrate();
-    save(); render(); ghMark(); toast(added?'Dodano treningów: '+added:'Wszystkie treningi z kopii już są w historii');
+    save(); render(); ghMark(); toast((added?'Dodano treningów: '+added:'Wszystkie treningi z kopii już są w historii')+(bad?`. Pominięto uszkodzone: ${bad}`:''));
 }
 $('#view').addEventListener('change',e=>{
+  // po skończeniu pisania uwagi: jeśli może chodzić o ból, pokaż pytanie
+  {const ta=e.target.closest&&e.target.closest('textarea[data-note]');if(ta){if(painText(ta.value))setTimeout(render,250);return}}
   if(e.target.id==='planfile'&&e.target.files[0]){const rd=new FileReader(),inp=e.target;rd.onload=()=>{importAny(rd.result);inp.value=''};rd.onerror=()=>toast('Nie udało się odczytać pliku');rd.readAsText(e.target.files[0]);return}
   if(e.target.id!=='impfile'||!e.target.files[0])return;
   const f=e.target.files[0], rd=new FileReader();

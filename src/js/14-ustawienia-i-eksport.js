@@ -1,5 +1,5 @@
 // ---------- widok: kopia ----------
-const KEEP=['deleted','acts','sessions','bw','weak','extras','swaps','sylOff','shortRest','cycles','syl','cardio','waist','goal','userPlans','migs','profile','plan','week','day','cues','macros','bar','plates'];
+const KEEP=['deleted','restored','acts','sessions','bw','weak','extras','swaps','sylOff','shortRest','cycles','syl','cardio','waist','goal','userPlans','migs','profile','plan','week','day','cues','macros','bar','plates'];
 async function saveFile(name,data,mime){
   const box=$('#exptxt'); if(box){box.hidden=false;box.value=data}
   let dl=null; try{dl=window.claude&&await window.claude.use('downloads')}catch(e){}
@@ -115,7 +115,7 @@ function plansCard(){
 }
 // stara aplikacja w tej samej przeglądarce: tylko odczyt
 function oldData(){try{const o=JSON.parse(localStorage.getItem(OLDKEY));return o&&Array.isArray(o.sessions)&&o.sessions.length?o:null}catch(e){return null}}
-function oldCard(){const o=oldData();if(!o)return '';const have=new Set(S.sessions.map(x=>x.date)),n=o.sessions.filter(x=>!have.has(x.date)&&!(S.deleted||{})[x.date]).length;
+function oldCard(){const o=oldData();if(!o)return '';const have=new Set(S.sessions.map(x=>x.date)),n=o.sessions.filter(x=>!have.has(x.date)&&!isDel(x.date)).length;
   return `<div class="card"><h3>Dane ze starej aplikacji</h3><p class="note">${n?`W starej aplikacji są ${pl(n,TR)}, których tu nie ma.`:'Wszystkie treningi ze starej aplikacji już tu są.'} Kopiowanie tylko czyta: w starej aplikacji nic się nie zmienia.</p>${n?'<button class="ghost" data-oldcopy="1">Skopiuj dane ze starej aplikacji</button>':''}</div>`}
 function viewKopia(){
   const bw=S.bw.slice(-5).reverse(), ws=(S.waist||[]).slice(-5).reverse();

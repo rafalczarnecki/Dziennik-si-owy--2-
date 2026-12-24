@@ -49,7 +49,7 @@ function loadPlan(txt,auto){
   for(const p of list){const v=validatePlan(p);if(v.err)return toast((p&&p.name?p.name+': ':'')+v.err);warn.push(...v.warn);conf+=v.conf.length;seqN+=v.seq.length}
   S.userPlans=S.userPlans||{};
   const isNew=list.some(p=>!S.userPlans[p.id]);
-  list.forEach(p=>{S.userPlans[p.id]=p;if(S.deleted)delete S.deleted['p:'+p.id]});
+  list.forEach(p=>{S.userPlans[p.id]=p;markBack('p:'+p.id)});
   // activate: jednorazowy znacznik; ten sam znacznik nie przestawia planu drugi raz (np. po poprawce pliku w trakcie bloku)
   if(o.pos&&o.activate&&!(S.acts||[]).includes(o.activate)){S.wantPos=o.pos;S.acts=[...(S.acts||[]),o.activate]}
   if(o.type==='dziennik-pakiet'&&o.profile&&!S.profile)S.profile=o.profile;

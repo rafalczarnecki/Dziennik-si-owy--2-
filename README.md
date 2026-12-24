@@ -13,7 +13,10 @@ Osobna aplikacja obok pierwszego Dziennika siłowego. Ma własną pamięć w tel
 - **Zastój** jest pokazywany także przy ćwiczeniach pomocniczych (co najmniej 2 tygodnie bez poprawy ciężaru i powtórzeń).
 - **Generator**: nie usuwa jedynego ćwiczenia z podstawowego wzorca (np. rumuńskiego martwego ciągu), liczy postęp w ćwiczeniach „na max”, nie zmienia ćwiczeń, w których nikt nie próbował dołożyć, w sile i szczycie stawia boje na początku, w bloku z testem zmniejsza liczbę serii.
 - **Ocena planu** zgłasza brakujący wzorzec ruchu, a do 10 minut ponad 2 h to uwaga, nie błąd.
-- **Usunięte treningi** nie wracają po synchronizacji. **Linki z planem** pytają o zgodę, a tekst z plików jest czyszczony ze znaczników HTML.
+- **Ból** (znacznik albo słowa w uwadze): ćwiczenie pomocnicze odpoczywa 8 tygodni, a przy boju aplikacja pyta w podglądzie bloku, czy go zamienić. Przy niejasnej uwadze dopytuje.
+- **Podwójny krok** tylko do 7,5% ciężaru. Gdy brakuje powtórzeń, pola podpowiadają o 1 więcej niż ostatnio.
+- **Test cyklu** liczy trójkę razem z zapasem, o który aplikacja pyta po tej serii.
+- **Usunięte treningi** nie wracają po synchronizacji, także na drugim telefonie. **Linki z planem** pytają o zgodę, a tekst z plików jest czyszczony ze znaczników HTML.
 
 Aplikacja na telefon do prowadzenia treningu siłowego: serie i ciężary, przerwy, rozgrzewka i rozciąganie z odliczaniem, kardio, historia, analiza objętości tygodnia i eksport do analizy.
 

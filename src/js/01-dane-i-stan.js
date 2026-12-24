@@ -104,7 +104,7 @@ const ALT={
   'Nordic curl':['Uginanie podudzi leżąc','Rumuński martwy ciąg']
 };
 
-const VER='2026-12-23a';
+const VER='2026-12-24a';
 // Osobna aplikacja: własny klucz pamięci. Strony z tego samego adresu (np. github.io) dzielą pamięć przeglądarki,
 // więc klucz starej aplikacji (OLDKEY) jest tu wyłącznie czytany, nigdy zapisywany.
 const KEY='dziennik-silowy-2-v1', OLDKEY='dziennik-silowy-v1';
@@ -116,9 +116,12 @@ const TR=['trening','treningi','treningów'];
 const fmt=n=>String(Math.round(n*100)/100).replace('.',',');
 const fdate=iso=>new Date(iso).toLocaleDateString('pl-PL',{day:'2-digit',month:'2-digit',year:'2-digit'});
 
-function fresh(){return {plan:'start',week:1,day:0,drafts:{},sessions:[],rest:120,tab:'trening',weak:{},extras:{},syl:true,post:null,starts:{},sylOff:{},shortRest:{},longOk:{},swaps:{},cycles:{},wEnds:{},bw:[],notes:{},cardio:[],waist:[],goal:'sport',userPlans:{},migs:[],cdraft:null,profile:'',cues:{},deleted:{}}}
+function fresh(){return {plan:'start',week:1,day:0,drafts:{},sessions:[],rest:120,tab:'trening',weak:{},extras:{},syl:true,post:null,starts:{},sylOff:{},shortRest:{},longOk:{},swaps:{},cycles:{},wEnds:{},bw:[],notes:{},cardio:[],waist:[],goal:'sport',userPlans:{},migs:[],cdraft:null,profile:'',cues:{},deleted:{},restored:{}}}
 const BWX=['Ab wheel','Dead bug (zdechły robak)','Hollow body','Unoszenie nóg w zwisie','Lina na rolce'];
 function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.sessions)){
+  // naprawa uszkodzonych wpisów, żeby jeden wadliwy trening nie blokował całej aplikacji
+  s.sessions=s.sessions.filter(x=>x&&typeof x==='object'&&!isNaN(Date.parse(x.date)));
+  s.sessions.forEach(x=>{x.ex=(Array.isArray(x.ex)?x.ex:[]).filter(e=>e&&typeof e.name==='string');x.ex.forEach(e=>{e.sets=(Array.isArray(e.sets)?e.sets:[]).filter(z=>z&&typeof z==='object');if(e.note&&!Array.isArray(e.note.tags))e.note.tags=[]})});
   s.sessions.forEach(x=>(x.ex||[]).forEach(e=>{if(BWX.includes(e.name))e.sets.forEach(z=>{z.w=null;(z.parts||[]).forEach(q=>q.w=null)})}));
   return Object.assign(fresh(),s)}}catch(e){}return fresh()}
 let S=load();
@@ -133,23 +136,27 @@ const wasLight=(s,e)=>{if(!isLight(s.plan,s.week)&&!isTest(s.plan,s.week))return
 const isTest=(plan,week)=>!!(PLANS[plan]&&(PLANS[plan].test||[]).includes(week));
 const isTestLift=ex=>ex[3]==='rampa'||MAIN_N.includes(ex[0]);
 const testEx=ex=>[ex[0],2,5,'test',2,3];
-function testE1now(name){const h=metricHistR(name).slice(-4);return h.length?Math.max(...h.map(x=>x.v)):0}
+// zapas dopisany do serii (najwyżej 3); bez wpisu 0
+const e1rir=(x,def=0)=>e1rm(x.w,x.r+Math.min(3,x.rir??def));
+function testE1now(name){const h=metricHistR(name).slice(-4);return h.length?Math.max(...h.map(x=>x.vr||x.v)):0}
 function testSug(ex){const e1=testE1now(ex[0]);if(!e1)return null;const inc=incFor(ex[0]),top=Math.max(inc,Math.floor(e1/(1+5/30)/inc+1e-6)*inc),back=Math.max(inc,Math.floor(top*.9/inc+1e-6)*inc);
   return setsFor(ex).map(st=>({w:st.top?top:back,up:false,inc}))}
 function testHint(ex){const e1=testE1now(ex[0]);
-  return {t:`Tydzień testu. Rozgrzej się jak zwykle, potem jedna ciężka seria 3 powtórzeń z 1–2 powtórzeniami w zapasie${e1?` (ciężar w polu kg wynika z szacowanego 1RM ${fmt(Math.round(e1*2)/2)} kg; jeśli rozgrzewka idzie wyraźnie lekko, dołóż 2,5 kg)`:''}. Potem 2 serie po 5 ok. 10% lżej. Bez podejścia na maksa. Trójka trafi do podsumowania cyklu w Analizie.`}}
+  return {t:`Tydzień testu. Rozgrzej się jak zwykle, potem jedna ciężka seria 3 powtórzeń z 1–2 powtórzeniami w zapasie${e1?` (ciężar w polu kg wynika z szacowanego 1RM ${fmt(Math.round(e1*2)/2)} kg; jeśli rozgrzewka idzie wyraźnie lekko, dołóż 2,5 kg)`:''}. Potem 2 serie po 5 ok. 10% lżej. Bez podejścia na maksa. Po trójce zaznacz, ile powtórzeń zostało w zapasie: bez tego wynik testu będzie zaniżony. Trójka trafi do podsumowania cyklu w Analizie.`}}
 function setsFor(ex){const a=[];if(ex[5])a.push({t:ex[5],top:true});for(let i=0;i<ex[1];i++)a.push({t:ex[2]});return a}
 function rirFor(ex,w){const v=ex[4];if(v==null||v==='')return null;return Array.isArray(v)?v[w-1]:v}
 // planowane powtórzenia ćwiczenia w zapisanym treningu; gdy nie da się ustalić z planu, a wszystkie serie mają tyle samo powtórzeń, to ta liczba
 function repsThen(s,e){
   const D=PLANS[s.plan]&&PLANS[s.plan].days[s.day], x=D&&D.ex.find(q=>q[0]===e.name||q[0]===e.from);
   if(x&&Number.isInteger(x[2]))return x[2];
+  // dodatki celu (SYL) i uzupełnienie (ADD): górna granica zakresu z planu. Bez tego seria 9 przy planie 9–12 wyglądała jak nowy zakres i zatrzymywała progresję
+  const y=[SYL,ADD].map(T=>((T[s.plan]||[])[s.day]||[]).find(q=>q[0]===e.name)).find(Boolean);if(!x&&y&&Number.isInteger(y[2]))return y[2];
   const w=e.sets.filter(q=>!q.top&&q.r&&!(q.parts&&q.parts.length)).map(q=>q.r);
   return w.length>=2&&w.every(r=>r===w[0])?w[0]:null;
 }
 function lastFor(name){for(let i=S.sessions.length-1;i>=0;i--){const s=S.sessions[i],e=s.ex.find(x=>x.name===name);if(e&&e.sets.length&&!wasLight(s,e)){
   const la=e.sets.filter(x=>!x.top&&x.rir!=null).pop(), D=PLANS[s.plan]&&PLANS[s.plan].days[s.day], px=D&&D.ex.find(q=>q[0]===name||q[0]===e.from), sy=!px&&((SYL[s.plan]||[])[s.day]||[]).some(q=>q[0]===name);
-  return{date:s.date,sets:e.sets,reps:repsThen(s,e),bad:!!(e.note&&(e.note.tags||[]).some(t=>t==='zle'||t==='bol')),rirA:la?la.rir:null,rirT:px?rirFor(px,s.week):sy?1.5:null,
+  return{date:s.date,sets:e.sets,reps:repsThen(s,e),bad:!!badDay(e),rirA:la?la.rir:null,rirT:px?rirFor(px,s.week):sy?1.5:null,
     nb:s.plan!==S.plan||(s.cycle||1)!==(S.cycles[S.plan]||1),nr:noteRead(e.note)}}}return null}
 // zapas w ostatniej serii względem planu: −1 = za mały (zostań przy ciężarze), +1 = duży zapas (podwójny krok), 0 = zgodnie z planem albo brak wpisu
 // zapas 0, gdy plan chciał zostawić co najmniej 1 powtórzenie, też zatrzymuje dokładanie

@@ -20,8 +20,8 @@ const VSTART={'Przysiad z pauzą':.88,'Front squat':.8,'Wyciskanie z pauzą 2 s'
 const liftOf=n=>Object.values(LIFTS).find(L=>L.names.includes(n));
 const TAGS=[['zle','Źle się czuję'],['koniec','Kończę trening na tym ćwiczeniu'],['powt','Za mało powtórzeń'],['ciezar','Zmieniony ciężar'],['przerwy','Dłuższe przerwy'],['bol','Ból lub dyskomfort']];
 const tagName=id=>(TAGS.find(t=>t[0]===id)||[,id])[1];
-// treningi oznaczone „źle się czuję” lub „ból” nie liczą się do zastoju i trendów
-const badDay=e=>e.note&&(e.note.tags||[]).some(t=>t==='zle'||t==='bol');
+// treningi oznaczone „źle się czuję” albo z bólem (znacznik lub słowa w uwadze) nie liczą się do zastoju i trendów
+const badDay=e=>!!e.note&&((e.note.tags||[]).includes('zle')||isPain(e));
 function notes(){return S.notes[dkey()]||(S.notes[dkey()]={})}
 let noteOpen=null;
 function noteBox(key){
@@ -30,12 +30,13 @@ function noteBox(key){
   const tags=(n&&n.tags)||[];
   return `<div class="note-box"><div class="row tags">${TAGS.map(([id,l])=>`<button class="chip" data-tag="${esc(key)}|${id}" aria-pressed="${tags.includes(id)}">${l}</button>`).join('')}</div>
     <textarea data-note="${esc(key)}" placeholder="Np. zmiana ciężaru na 90 kg w 3. serii, bo…" aria-label="Komentarz do ćwiczenia">${esc((n&&n.txt)||'')}</textarea>
+    ${n&&n.pain==null&&!tags.includes('bol')&&painText(n.txt)?`<div class="row"><span>Czy chodzi o ból w trakcie ćwiczenia?</span><button class="chip sm" data-notepain="${esc(key)}|1">Tak</button><button class="chip sm" data-notepain="${esc(key)}|0">Nie</button></div>`:''}
     ${tags.includes('koniec')?'<button class="primary" data-finishnow="1">Zapisz trening teraz</button>':''}
     <button class="link" data-noteclear="${esc(key)}">${n?'Usuń komentarz':'Zamknij'}</button></div>`;
 }
 function metricHistR(name){
-  return S.sessions.map(s=>{const e=s.ex.find(x=>x.name===name);if(!e||badDay(e)||wasLight(s,e))return null;let b=0,br=0;
-    e.sets.forEach(x=>{if(x.w&&x.r&&x.r<=repLim(name)){const v=e1rm(x.w,x.r);if(v>b){b=v;br=x.r}}});return b?{v:b,r:repsThen(s,e)||br}:null}).filter(v=>v!=null);
+  return S.sessions.map(s=>{const e=s.ex.find(x=>x.name===name);if(!e||badDay(e)||wasLight(s,e))return null;let b=0,br=0,vr=0;
+    e.sets.forEach(x=>{if(x.w&&x.r&&x.r<=repLim(name)){const v=e1rm(x.w,x.r);vr=Math.max(vr,e1rir(x));if(v>b){b=v;br=x.r}}});return b?{v:b,vr,r:repsThen(s,e)||br}:null}).filter(v=>v!=null);
 }
 const metricHist=name=>metricHistR(name).map(x=>x.v);
 // zastój: dwa ostatnie treningi (tygodnie) nie przebiły wyniku sprzed nich

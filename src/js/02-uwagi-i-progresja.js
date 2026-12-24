@@ -1,14 +1,31 @@
 // ---------- odczyt uwag ----------
 // Proste reguły na słowach, działają bez internetu. Wynik zawsze jest pokazany przy ćwiczeniu razem z cytatem, więc widać, skąd decyzja.
 const plain=t=>String(t||'').toLowerCase().replace(/ł/g,'l').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+// Tekst dzielimy na człony (kropka, przecinek, „ale”, „za to”…), a przeczenie sprawdzamy tylko tuż przed danym słowem.
+const NEG=/\b(nie|bez|brak|zaden|zadn\w*|ani|przestal\w*|zero)\b/;
+const clauses=t=>t.split(/(?:[.;!?\n]|,(?!\d)|\b(?:ale|za to|lecz|natomiast|jednak|chociaz|choc|a)\b)+/).map(x=>x.trim()).filter(Boolean);
+// czy któreś trafienie wzorca nie jest zaprzeczone w 3 słowach przed nim
+const said=(cl,re)=>cl.some(c=>[...c.matchAll(new RegExp(re.source,'g'))].some(m=>!NEG.test(c.slice(0,m.index).trim().split(/\s+/).slice(-3).join(' '))));
+const PAINRE=/\b((za|po|roz|prze)?bol(i|a|e|u|em|ec|al\w*|esn\w*|ewa\w*|ewal\w*)?|bloi|bolii|dyskomfort\w*|klu(je|lo|cie|cia|ciem|jac\w*)|strzyk\w*|strzelilo|kontuzj\w*|uraz\w*|naciagn\w*|nadciagn\w*|nadwyrez\w*)\b/;
+const MAYBE=/\b(rwie|ciagnie|ciagnelo|dretw\w*|zdretw\w*|szczypie|spuchl\w*|przeskakuj\w*|przeskoczyl\w*)\b/;
+// 'sure' = wyraźnie ból, 'maybe' = nie wiadomo (aplikacja pyta), null = brak
+function painText(txt){const cl=clauses(plain(txt));return said(cl,PAINRE)?'sure':said(cl,MAYBE)?'maybe':null}
+// jedno źródło prawdy o bólu: znacznik, potem odpowiedź na pytanie (note.pain), potem słowa
+const painOf=n=>!!n&&((n.tags||[]).includes('bol')||(n.pain!=null?n.pain:painText(n.txt)==='sure'));
+const isPain=e=>painOf(e.note);
 function noteRead(note){
-  if(!note)return null;const tg=note.tags||[],raw=(note.txt||'').trim(),t=plain(raw);
-  const neg=/\b(bez|nie|zaden|zadnego|brak)\s+(\w+\s+)?(bol\w*)/.test(t), pain=tg.includes('bol')||!neg&&/\b(bol|boli|bola|bolu|bolem|bolal\w*|klu(je|lo)|strzyk\w*|kontuzj\w*|uraz\w*)\b/.test(t);
-  const hold=/\b(zosta(c|n|w|je|ne|jemy)|trzymac|trzymaj)\b(\s+\w+){0,3}\s+(ciezar\w*|obciazeni\w*|kg)\b/.test(t)||/\bnie\s+(dokladac|dokladaj|dodawac|zwieksz\w*|podnosic|podnos)\b/.test(t)||/\b(za|zbyt)\s+(ciezk\w*|duzy\s+ciezar|duze\s+obciazenie)\b/.test(t);
-  const tech=/\b(oderwal\w*|odrywal\w*|kolysal\w*|bujal\w*|niepeln\w*)\b|nie\s+dociag\w*|nie\s+do\s+konca|(zla|slaba|gorsza)\s+technik\w*|technika\s+(sie\s+)?(sypa\w*|psu\w*|siad\w*)|mala\s+dynamik\w*/.test(t);
-  const k=pain?'bol':hold?'hold':tech?'tech':tg.includes('powt')?'powt':null;
+  if(!note)return null;const tg=note.tags||[],raw=String(note.txt||'').trim(),cl=clauses(plain(raw)),any=re=>cl.some(c=>re.test(c));
+  const stay=/\bzosta(c|n|w|wic|wiam|je|jemy|ne|niemy)\b/,W='(ciezar\\w*|obciazeni\\w*|kg)\\b';
+  const hard=said(cl,new RegExp(stay.source+'(\\s+\\S+){0,3}?\\s+'+W))||said(cl,/\bzosta(c|n|je|jemy|ne|niemy)\s+(na|przy)\s+\d+([.,]\d+)?(?!\s*(powt|w zapas|rir|ser|min))/)||said(cl,new RegExp('\\btrzyma(c|j|m|my)\\b(\\s+\\S+){0,3}?\\s+'+W))
+    ||any(/\bnie\s+(bede\s+|chce\s+|warto\s+)?(dokladac|dokladaj|dokladam|dodawac|dodawaj|dodaje|dolozyc|zwieksz\w*|podnosic|podnos|podnosze)\b/);
+  const add=said(cl,/\b(dolozyc|dokladam|dokladac|doloze|dodac|dodaje|zwiekszyc|zwiekszam)\b/);
+  const soft=said(cl,/\b(za|zbyt)\s+(ciezk\w*|duzy\s+ciezar|duze\s+obciazenie)\b/)||any(/\bten\s+sam\s+ciezar\b/);
+  const tech=said(cl,/\b(oderwal\w*|odrywal\w*|kolysal\w*|bujal\w*|niepeln\w*|zaokragl\w*|zgarbi\w*)\b|(zla|slaba|gorsza)\s+technik\w*|technika\s+(sie\s+)?(sypa\w*|psu\w*|siad\w*)|mala\s+dynamik\w*/)||any(/\bnie\s+dociag\w*|\b(ruch|zejscie|wyprost)\s+nie\s+do\s+konca|\bnie\s+do\s+konca\s+(zszed\w*|wyprost\w*|opusc\w*)/);
+  const k=painOf(note)?'bol':hard||soft&&!add?'hold':tech?'tech':tg.includes('powt')?'powt':null;
   return {k,txt:raw}}
 const NOTEWHY={bol:'była mowa o bólu. Zostań przy tym ciężarze albo zejdź niżej, a gdy ból wróci, zamień ćwiczenie',hold:'chciałeś zostać przy tym ciężarze',tech:'technika w ostatniej serii się pogorszyła, więc najpierw czyste powtórzenia, potem ciężar',powt:'oznaczyłeś za mało powtórzeń'};
+// podwójny krok tylko wtedy, gdy razem to najwyżej 7,5% ciężaru; inaczej zwykły
+const stepOf=(ex,last,rx)=>{const i=incFor(ex[0]),w=topW(last);return rx>0&&w>0&&2*i/w<=.075+1e-9?2*i:i};
 // skok ciężaru zależny od sprzętu
 function incFor(n){
   if(/hantl|Wznosy bokiem|Powell|Trap Y|Biceps z supinacją|Uginanie ramion|Wejścia na skrzynię|Przysiad bułgarski|Split squat|Wykroki/i.test(n))return 2;
@@ -46,18 +63,24 @@ function evenSets(ex,ws){
   const top=Math.max(inc,m-inc);return ws.map((_,i)=>Math.max(inc,Math.round(top*(1-.05*(ws.length-1-i))/inc)*inc))}
 // ciężary, od których wychodzi podpowiedź (z uzupełnieniem serii bez wpisanego ciężaru)
 const baseW=last=>{const a=last.sets.filter(x=>!x.top);return a.map((x,i)=>x.w||(a.slice(0,i).reverse().find(y=>y.w)||a.find(y=>y.w)||{}).w||0)};
+// Cel powtórzeń na serię, gdy ostatnio nie było kompletu: o 1 więcej niż w tej samej serii ostatnio, do granicy z planu.
+// Bez zapasu w ostatniej serii (RIR 0), po gorszym dniu albo po uwadze: powtórz wynik. Masa ciała bez zapasu: pierwsze serie trochę krótsze (najwyżej o 2 więcej niż najsłabsza), żeby starczyło sił na ostatnią.
+function repGoal(ex,last,n,bwOnly){const wk=last.sets.filter(x=>!x.top),rs=wk.map(x=>x.r||0),m=Math.min(...rs),off=Math.max(0,rs.length-n),stay=last.bad||last.nr&&last.nr.k||last.rirA===0||rirAdj(last)<0||wk.some(x=>x.parts&&x.parts.length);
+  return Array.from({length:n},(_,i)=>{const r=rs[Math.min(i+off,rs.length-1)];return Math.max(1,Math.min(ex[2],stay?(bwOnly&&last.rirA===0?Math.min(r,m+2):r):r+1))})}
 // sugerowany ciężar (i powtórzenia, gdy inne niż w planie) na każdą serię: podwójna progresja
 function suggest(ex,last,light,rt=rirFor(ex,S.week),lo){
   if(!last||ex[2]==='max')return null;
   const inc0=incFor(ex[0]), sets=setsFor(ex), work=last.sets.filter(x=>!x.top), bw=baseW(last), nt=sets[0].top?1:0;
+  // lżejszy tydzień z masą ciała: najsłabsza seria razem z zapasem, minus 2
+  if(light&&!bw.some(Boolean)){const m=Math.min(...work.map(x=>x.r||0));return m>0?sets.map(()=>({w:null,r:Math.max(1,Math.min(ex[2],m+Math.min(3,last.rirA??0)-2)),up:false,inc:inc0})):null}
   if(light)return sets.map((st,i)=>{const w=st.top?(last.sets.find(x=>x.top)||{}).w:bw[i-nt]??bw[bw.length-1];return w?{w:Math.max(inc0,Math.floor(w*.9/inc0+1e-6)*inc0),up:false,inc:inc0}:null});
   const reps=ex[2], rx=rirAdj(last), full=work.length>=ex[1]-1&&work.length>0&&work.every(x=>(x.r||0)>=reps&&!(x.parts&&x.parts.length)); // o jedną serię mniej też się liczy: plan mógł dostać dodatkową serię
   const ok=full&&!last.bad&&rx>=0&&!(last.nr&&last.nr.k);
   // masa ciała bez obciążenia: powtórzenia zamiast ciężaru
   if(!bw.some(Boolean)){const m=Math.min(...work.map(x=>x.r||0));if(!work.length||!m)return null;
     if(ok&&m>=reps+2&&/^(Podciąganie|Pompki na poręczach)/.test(ex[0]))return sets.map(()=>({w:2.5,r:reps,up:true,inc:inc0}));
-    const r=ok?m+1:!full&&!last.bad&&last.rirA===0?Math.max(1,Math.min(reps,m)):null;return r?sets.map(()=>({w:null,r,up:false,inc:inc0})):null}
-  const inc=inc0*(rx>0?2:1);
+    const rg=ok?sets.map(()=>m+1):full?null:repGoal(ex,last,sets.length,true);return rg?rg.map(r=>({w:null,r,up:false,inc:inc0})):null}
+  const inc=stepOf(ex,last,rx);
   // mniej serii niż ostatnio: odpowiednikami są ostatnie (najcięższe) serie, a nie pierwsze
   const off=Math.max(0,work.length-(sets.length-nt));
   const f=convF(ex,last,rt);
@@ -69,11 +92,12 @@ function suggest(ex,last,light,rt=rirFor(ex,S.week),lo){
   if(bigStep(ex,last)&&ok){const m=microStep(ex,last,lo,rx>0);return sets.map(st=>st.top?null:{w:m.w,r:m.r,up:m.up,inc:inc0})}
   const cur=sets.slice(nt).map((_,j)=>bw[j+off]||bw[bw.length-1]||null), ev2=nt?null:evenSets(ex,cur);
   if(ev2)return ev2.map(w=>({w,up:false,inc:inc0,even:true}));
+  const goal=!full&&ex[3]!=='rampa'&&work.length?repGoal(ex,last,sets.length-nt):null;
   return sets.map((st,i)=>{const j=i-nt, p=st.top?(last.sets.find(x=>x.top)||last.sets[0]):null, w=st.top?p&&p.w:cur[j];if(!w)return null;
     const up=st.top?(!last.bad&&!(last.nr&&last.nr.k)&&(p.r||0)>=st.t&&!(p.parts&&p.parts.length)):ok; // rampa rośnie w całości: gdyby rosła tylko ostatnia seria, pierwsze stawałyby się rozgrzewką
     const ev=!st.top&&ok?rampEven(ex,last,inc):null; // za duże kroki rampy: pola dostają wyrównane ciężary
     if(ev&&ev[j+off]!=null)return {w:ev[j+off],up:ev[j+off]>w,inc:inc0};
-    return {w:Math.round((w+(up?inc:0))*100)/100,up,inc:inc0}});
+    return {w:Math.round((w+(up?inc:0))*100)/100,up,inc:inc0,...(goal&&!st.top&&goal[j]<reps?{r:goal[j]}:{})}});
 }
 // ---------- serie rozgrzewkowe i talerze ----------
 // Sztanga: pierwszy bój dnia (albo pierwsze ćwiczenie dnia) pełna drabinka: pusty gryf ×10, potem ok. 40/60/75/85% ciężaru 1. serii (×5/3/2/1);
@@ -141,26 +165,27 @@ function rampGap(ex,last,add){
 }
 function hintFor(ex,last,light,rt=rirFor(ex,S.week),lo){
   const reps=ex[2];
-  if(light)return {t:reps==='max'||!(last&&last.sets.some(x=>x.w))?'Lżejszy tydzień: o jedną serię mniej. Skończ każdą serię z wyraźnym zapasem, bez bicia wyniku.':'Lżejszy tydzień: o jedną serię mniej i ciężar ok. 10% niższy niż ostatnio (jest już w polach kg). Nie dokładaj. Od następnego tygodnia wracasz do pełnych ciężarów.'};
+  if(light)return {t:reps==='max'||!(last&&last.sets.some(x=>x.w))?'Lżejszy tydzień: o jedną serię mniej. '+(reps!=='max'&&last?'Powtórzenia w polach są niższe niż ostatnio. ':'')+'Skończ każdą serię z wyraźnym zapasem, bez bicia wyniku.':'Lżejszy tydzień: o jedną serię mniej i ciężar ok. 10% niższy niż ostatnio (jest już w polach kg). Nie dokładaj. Od następnego tygodnia wracasz do pełnych ciężarów.'};
   if(!last) return {t:reps==='max'?(UNIT[ex[0]]==='s'?'Pierwszy raz: utrzymaj stałe, spokojne tempo przez cały czas serii.':'Pierwszy raz: zrób tyle powtórzeń, ile dasz radę czysto.'):'Pierwszy raz: dobierz ciężar tak, żeby zostały ci 2–3 powtórzenia w zapasie.'};
   const nk=last.nr&&last.nr.k, why=nk?`Z twojej ostatniej uwagi: ${NOTEWHY[nk]}.`:'';
   if(reps==='max'){const tot=last.sets.reduce((a,s)=>a+(s.r||0),0);return {t:nk==='bol'?why:'Ostatnio łącznie '+tot+(UNIT[ex[0]]==='s'?' s.':' powt.')+' Spróbuj pobić ten wynik.'}}
   const work=last.sets.filter(s=>!s.top), kg=work.some(s=>s.w), inc0=incFor(ex[0]), g=suggest(ex,last,false,rt,lo), g1=g&&g.find(x=>x);
   const evenT='Pierwsze serie były dużo lżejsze od ostatniej i działały jak rozgrzewka. Ciężary w polach kg są wyrównane, a najcięższa seria trochę lżejsza, bo wcześniejsze będą trudniejsze.';
   if(kg&&g1&&g1.conv&&g1.up)return {up:true,t:`Nowy blok, pora na ${fmt(g1.w)} kg. Zacznij od ok. ${g1.r} powtórzeń i dobij do ${reps}.`};
-  if(kg&&g1&&g1.conv)return {t:`${repShift(ex,last)?`Nowy zakres: ${reps} powtórzeń zamiast ${last.reps}.`:'Nowy blok zaczyna się z większym zapasem.'} Ciężary w polach kg są przeliczone z ostatniego treningu i z zapasu na ten tydzień.${g1.r&&g1.r!==reps?` Cel: ${g1.r} powtórzeń.`:''}${g1.even?' '+evenT:''} ${why||`Jeśli zostaje więcej zapasu, niż mówi plan, dołóż ${fmt(inc0)} kg.`}`};
+  if(kg&&g1&&g1.conv)return {t:`${repShift(ex,last)?`Nowy zakres: ${reps} powtórzeń zamiast ${last.reps}.`:'Nowy blok zaczyna się z większym zapasem.'} Ciężary w polach kg są przeliczone z ostatniego treningu i z zapasu na ten tydzień.${last.rirA!=null&&rt!=null&&last.rirA+1<rt?` Powinny zostawić ok. ${fmt(last.rirA+1)} powt. zapasu, trochę mniej niż ${fmt(rt)} z planu, żeby początek bloku nie był za lekki.`:''}${g1.r&&g1.r!==reps?` Cel: ${g1.r} powtórzeń.`:''}${g1.even?' '+evenT:''} ${why||`Jeśli zostaje więcej zapasu, niż mówi plan, dołóż ${fmt(inc0)} kg.`}`};
   const all=work.length>=ex[1]-1&&work.length>0&&work.every(s=>(s.r||0)>=reps), parts=work.some(s=>s.parts&&s.parts.length);
   const rx=rirAdj(last), rg=x=>x>=3?'3+':fmt(x);
   if(last.bad||nk)return {t:nk&&!last.bad?why:nk==='bol'?why:'Ostatnio trening był oznaczony jako gorszy dzień. '+(kg?'Zostań przy tych samych ciężarach.':'Zostań przy tych samych powtórzeniach.')};
   if(kg&&g1&&g1.even)return {t:evenT};
   if(all&&!parts&&rx<0)return {t:`Ostatnia seria z zapasem ${rg(last.rirA)}, a plan zakładał ${rg(last.rirT)}. Zostań przy tym ${kg?'ciężarze':'wyniku'}, aż ostatnia seria zostawi zapas z planu.`};
   if(all&&!parts&&!kg)return {up:true,t:g1&&g1.w?`Masz już po ${Math.min(...work.map(s=>s.r))} powtórzeń w każdej serii. Dołóż ${fmt(g1.w)} kg i wróć do ${reps}.`:`Wszystkie serie zaliczone. Następnym razem zrób o 1 powtórzenie więcej w każdej serii. Ciężar dołóż dopiero po ${reps+2} powtórzeniach w każdej serii.`};
-  if(!kg&&g1&&g1.r&&g1.r<reps)return {t:`Ostatnio serie kończyły się bez zapasu. Zrób każdą po ${g1.r}, równo i z zapasem z planu, a potem dokładaj po 1 powtórzeniu.`};
-  if(parts)return {t:'Ostatnio część serii wymagała przerwy w środku. Zostań przy ciężarze lub zejdź o 2,5 kg, aż zrobisz każdą serię w całości.'};
+  if(!kg&&last.rirA===0&&g1&&g1.r)return {t:`Ostatnio nie zostało nic w zapasie. Rozłóż siły: ${g.map(x=>x.r).join(', ')}. Gdy zrobisz to z zapasem, dokładaj po 1 powtórzeniu.`};
+  if(parts)return {t:'Ostatnio część serii wymagała przerwy w środku. '+(kg?'Zostań przy ciężarze lub zejdź o 2,5 kg, aż zrobisz każdą serię w całości.':'Zrób krótsze serie, ale każdą w całości, bez przerwy w środku.')};
   if(all&&bigStep(ex,last)){const m=microStep(ex,last,lo,rx>0);
     return m.up?{up:true,t:`Pora na ${fmt(m.w)} kg. Zacznij od ok. ${m.r} powtórzeń i dobij do ${reps}.`}:{up:true,t:`Skok na ${fmt(m.w+m.inc)} kg to +${Math.round(m.inc/m.w*100)}%, za dużo naraz. Zostań przy ${fmt(m.w)} kg i zrób po ${m.r} powtórzeń. Cięższe weź po ${m.at} powtórzeniach w każdej serii.`}}
-  if(all){const k=inc0*(rx>0?2:1),inc=fmt(k),big=rx>0?`Ostatnio został duży zapas (${rg(last.rirA)} przy planie ${rg(last.rirT)}), więc podwójny krok. `:'';
+  if(all){const k=stepOf(ex,last,rx),inc=fmt(k),big=rx>0&&k>inc0?`Ostatnio został duży zapas (${rg(last.rirA)} przy planie ${rg(last.rirT)}), więc podwójny krok. `:'';
     return {up:true,t:big+(ex[3]==='rampa'?`Wszystkie serie zaliczone. Dołóż ${inc} kg w każdej serii rampy (podpowiedź jest już w polach kg).`+rampGap(ex,last,k):`Wszystkie serie zaliczone. Dołóż ${inc} kg (podpowiedź jest już w polach kg).`)}}
+  if(g&&g.some(x=>x&&x.r&&x.r<reps)&&last.rirA!==0)return {t:`${kg?'Zostań przy tym ciężarze i zrób':'Zrób'} o 1 powtórzenie więcej niż ostatnio (już w polach). Cel: ${reps} w każdej serii.`};
   return {t:kg?'Zostań przy tym ciężarze i dobij do '+reps+' powtórzeń w każdej serii.':`Dobij do ${reps} powtórzeń w każdej serii, z zapasem z planu.`};
 }
 // zastój w ćwiczeniach pomocniczych: ta sama miara co w generatorze (co najmniej 2 tygodnie bez poprawy ciężaru i powtórzeń)

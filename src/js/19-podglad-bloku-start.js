@@ -1,6 +1,6 @@
 // ---------- podgląd ułożonego bloku ----------
-let GENV=null;
-function genOpen(){try{GENV=genPlan()}catch(e){GENV=null;console.error(e)}if(!GENV)return toast('Nie udało się ułożyć planu z tego bloku');render();window.scrollTo(0,0)}
+let GENV=null,GPAIN={};
+function genOpen(keep){if(keep!==true)GPAIN={};try{GENV=genPlan({pain:GPAIN})}catch(e){GENV=null;console.error(e)}if(!GENV)return toast('Nie udało się ułożyć planu z tego bloku');render();window.scrollTo(0,0)}
 const rirTxt=r=>Array.isArray(r)?'RIR '+r.map(fmt).join('/'):r!=null&&r!==''?'RIR '+fmt(r):'';
 const genNext=()=>Object.values(S.userPlans||{}).find(p=>p.gen&&p.gen.from===S.plan&&PLANS[p.id]&&p.id!==S.plan);
 // koniec bloku: ostatni tydzień albo właśnie zakończony ostatni trening (aplikacja przeszła już na tydzień 1 kolejnego cyklu)
@@ -32,6 +32,8 @@ function viewGen(){
     h+=`<div class="card"><h3>${esc((p.dayPrefix||'')+d.name)} <span class="meta">${cal?WD[cal[i]]+', ':''}ok. ${fdur(Math.round(ev.est[i]/300)*300)}</span></h3><ol class="genl">`+
       d.ex.map(x=>{const q=pair(x[0],x[6]);return `<li><b>${esc(x[0])}</b> ${x[1]}×${x[2]}${[x[3],rirTxt(x[4])].filter(Boolean).map(v=>', '+v).join('')}${q?`<br><span class="tagline">superseria z: ${esc(q)}</span>`:''}</li>`}).join('')+
       (X[i]||[]).map(x=>{const q=pair(x[0],x[4]);return `<li><b>${esc(x[0])}</b> ${x[1]}×${x[2]==='max'?esc(x[6]||'max'):(x[3]!=null?x[3]+'–':'')+x[2]} <span class="meta">${esc(g.sec.toLowerCase())}</span>${q?`<br><span class="tagline">superseria z: ${esc(q)}</span>`:''}</li>`}).join('')+'</ol></div>'});
+  {const ask=genPrefs().ask,L=Object.keys(ask).filter(n=>GPAIN[n]||p.days.some(d=>d.ex.some(x=>x[0]===n)));
+   if(L.length)h+=`<div class="card"><h3>Ból przy boju</h3><p class="meta">Aplikacja nie ocenia przyczyny. Jeśli ból wraca, skonsultuj go z lekarzem lub fizjoterapeutą.</p>${L.map(n=>`<p><b>${esc(n)}</b>: ${esc(ask[n].why)}.</p><div class="row"><button class="chip" data-genpain="${esc(n)}|keep" aria-pressed="${GPAIN[n]!=='swap'}">Zostaw</button><button class="chip" data-genpain="${esc(n)}|swap" aria-pressed="${GPAIN[n]==='swap'}">Zamień na lżejszy wariant</button></div>`).join('')}</div>`}
   const why=p.gen.why||[];
   if(why.length)h+=`<div class="card"><h3>Co się zmienia i dlaczego</h3>${why.map(w=>`<p><b>${esc((p.dayPrefix||'')+p.days[w.d].name)}:</b> ${esc(w.t)}</p>`).join('')}</div>`;
   const [lo,hi]=g.vol, rows=Object.keys(MG).filter(m=>ev.vol[m]).map(m=>{const x=Math.round(ev.vol[m]*2)/2,pr=g.prio.includes(m),st=x>hi?'dużo':pr&&x<lo?'mało':x<LOV(m)?'mało':'';

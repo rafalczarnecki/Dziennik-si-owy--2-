@@ -303,7 +303,7 @@ test('cykl: 3 bloki (akumulacja, siła, szczyt z testem), cel, tydzień testu, p
     {date:new Date().toISOString(),plan:'g34',week:4,day:2,label:'C',ex:[{name:'Wyciskanie leżąc wąsko',sets:[{w:60,r:6},{w:60,r:6}]}]});
   Object.assign(T.S,{plan:'g34',week:1,day:0});T.render();
   ok(/Cykl 1 zakończony/.test(v())&&/w teście/.test(v()),'baner z wynikiem cyklu');
-  const r=T.macroRows(T.S.macros[0]).find(x=>x.n==='Przysiad');eq(r.test,126.5,'test: 115×3 → 126,5 kg');
+  const r=T.macroRows(T.S.macros[0]).find(x=>x.n==='Przysiad');eq(r.test,130.5,'test: 115×3 bez wpisanego zapasu liczy się z zapasem 1 → 130,5 kg');
   ok(T.lastFor('Przysiad').sets[0].w!==115,'tydzień testu nie zmienia podpowiedzi');
   A.d.querySelector('[data-tab=postepy]').click();ok(/Cykle \(kilka miesięcy\)/.test(v())&&/Cykl 1/.test(v()),'karta cykli w Analizie');
   ok(/## Cykle \(kilka miesięcy\)[\s\S]*Przysiad: start/.test(T.mdExport()),'cykle w eksporcie');
@@ -558,6 +558,109 @@ test('kolejność: w bloku siły boje przed podciąganiem',async()=>{
   const st=gstate();st.userPlans=JSON.parse(JSON.stringify(st.userPlans));st.userPlans.blk.days[0].ex.unshift(['Podciąganie nachwytem',4,8,'',[2,2,1,3]]);st.swaps={};
   const A=app(st);await wait(50);const at=idx=>A.T.genPlan({macro:{m:idx?{id:'c',goals:{}}:null,idx}}).plan.days[0].ex.map(x=>x[0]);
   eq(at(1)[0],'Przysiad');eq(at(0)[0],'Podciąganie nachwytem','akumulacja: priorytet może być pierwszy');
+});
+
+// ---------- poprawki po niezależnym przeglądzie ----------
+// trening przez ekran: ✓ na wszystkich seriach (podpowiedzi z pól), zapas w ostatniej serii, zapis; potem data cofnięta, żeby kolejne treningi miały kolejne dni
+const E2E={type:'dziennik-plan',v:1,id:'e2e',name:'E2E',sub:'',dayPrefix:'',weeks:4,light:{weeks:[4]},days:[{name:'A',ex:[['Przysiad',3,8,'rampa',[3,2,1,3]],['Face pull',3,12,'',[1,1,1,3]],['Podciąganie nachwytem',4,8,'',[2,2,1,3]]]}],
+  extra:{sport:[[['Wznosy bokiem',3,12,9,null]]],wolverine:[[]],sila:[[]]}};
+const train=(A,n,rir,fix)=>{const c=A.card(n);if(fix)fix(c);[...c.querySelectorAll('.set [data-ok]')].forEach(b=>b.click());
+  if(rir!=null)[...A.card(n).querySelectorAll('[data-rir]')].find(b=>b.dataset.rir.endsWith('|'+rir)).click();};
+const finish=(A,ago)=>{A.d.querySelector('#finish').click();A.d.querySelector('#finish').click();const L=A.T.S.sessions.at(-1);L.date=iso(now-ago*day);A.T.S.post=null;A.T.save();A.T.render();return L};
+const fields=(A,n)=>[...A.card(n).querySelectorAll('.set')].map(r=>[r.querySelector('[data-k=w]'),r.querySelector('[data-k=r]')].map(i=>i?i.placeholder:'').join('x'));
+const e2eS=(ex,over={})=>({plan:'e2e',week:1,day:0,tab:'trening',goal:'sport',migs:['m1026'],userPlans:{e2e:E2E},sessions:[{date:iso(now-60*day),plan:'e2e',week:3,day:0,cycle:1,label:'A',ex}],cycles:{e2e:1},...over});
+
+test('ścieżka: wznosy bokiem (dodatek celu) idą w górę przez kolejne treningi',async()=>{
+  const A=app(e2eS([{name:'Wznosy bokiem',sets:[1,2,3].map(()=>({w:14,r:9,rir:1}))}]));await wait(50);const seen=[];
+  for(let k=0;k<9;k++){A.T.S.week=1+k%3;A.T.render();seen.push(fields(A,'Wznosy')[0]);train(A,'Wznosy',1);finish(A,50-k*3)}
+  eq(seen,['14x10','14x11','14x12','14x13','14x14','16x9','16x10','16x11','16x12'],'powtórzenia, potem ciężar');
+  // bez zapasu: powtórzenia stoją
+  A.T.S.week=1;A.T.render();train(A,'Wznosy',0);finish(A,20);A.T.S.week=2;A.T.render();ok(fields(A,'Wznosy')[0].startsWith('16x'),'bez zapasu ciężar zostaje: '+fields(A,'Wznosy')[0]);eq(A.errs,[]);
+});
+test('ścieżka: zakres 12–15 rusza też od 12 i 13 powtórzeń',async()=>{
+  for(const r of [12,13]){const st=e2eS([{name:'Wznosy bokiem',sets:[1,2,3].map(()=>({w:12,r,rir:1}))}]);st.userPlans=JSON.parse(JSON.stringify(st.userPlans));st.userPlans.e2e.extra.sport[0]=[['Wznosy bokiem',3,15,12,null]];
+    const A=app(st);await wait(30);eq(fields(A,'Wznosy')[0],'12x'+(r+1));ok(!/Nowy zakres/.test(A.card('Wznosy').querySelector('.hint').textContent),'to nie jest nowy zakres')}
+});
+test('ścieżka: gorszy dzień nie zalicza się do progresji',async()=>{
+  const A=app(e2eS([{name:'Przysiad',sets:[90,95,100].map((w,i)=>({w,r:8,rir:i===2?2:undefined}))}]));await wait(50);A.T.S.week=2;A.T.render();
+  train(A,'Przysiad',2);const w1=A.ph('Przysiad');A.T.S.notes['e2e-2-0']={0:{tags:['zle'],txt:''}};finish(A,10);A.T.S.week=2;A.T.render();
+  eq(A.ph('Przysiad'),w1.replace(/↑/g,''),'te same ciężary, bez dokładania');ok(/gorszy dzień/.test(A.card('Przysiad').querySelector('.hint').textContent));
+});
+test('podwójny krok najwyżej 7,5% ciężaru',async()=>{
+  const A=app(base());await wait(30);const g=(n,w,r)=>A.T.suggest([n,3,r,'',1],{sets:[1,2,3].map(()=>({w,r})),reps:r,rirA:3,rirT:1},false,1)[0].w;
+  eq([g('Wood chopper',25,15),g('Face pull',27.5,15),g('Wejścia na skrzynię',26,10),g('OHP',40,8)],[27.5,30,28,42.5],'małe ciężary: zwykły krok');
+  eq([g('Przysiad',100,8),g('OHP',70,8)],[105,75],'duże ciężary: podwójny, nie potrójny');
+});
+test('podciąganie: lżejszy tydzień lżejszy, a po treningu bez zapasu bez zjazdu',async()=>{
+  const set=a=>[{name:'Podciąganie nachwytem',sets:a.map((r,i)=>({w:null,r,rir:i===3?0:undefined}))}];
+  const A=app(e2eS(set([8,8,8,7]),{week:4}));await wait(30);const L=fields(A,'Podciąganie').map(x=>+x.split('x')[1]);eq(L,[5,5,5],'lżejszy tydzień');
+  const B=app(e2eS(set([8,8,8,5]),{week:2}));await wait(30);const Z=fields(B,'Podciąganie').map(x=>+x.split('x')[1]);eq(Z,[7,7,7,5],'osobny cel na serię');ok(!/kg/.test(B.card('Podciąganie').querySelector('.hint').textContent),'bez rady o kilogramach');
+});
+test('test: trójka z zapasem potwierdza wynik, a nowy cykl nie startuje ze spadkiem',async()=>{
+  const p=JSON.parse(JSON.stringify(E2E));p.id='tt';p.test={weeks:[4]};p.light={weeks:[]};
+  const hard={date:iso(now-9*day),plan:'tt',week:3,day:0,cycle:1,label:'A',ex:[{name:'Przysiad',sets:[90,95,100].map((w,i)=>({w,r:8,rir:i===2?1:undefined}))}]};
+  const A=app({plan:'tt',week:4,day:0,tab:'trening',goal:'sport',migs:['m1026'],userPlans:{tt:p},sessions:[hard],macros:[{id:'c1',n:1,created:iso(now-80*day),plans:['x1','x2','tt'],goals:{Przysiad:{base:125,goal:130}}}]});await wait(50);
+  const c=A.card('Przysiad');eq(c.querySelectorAll('[data-rirq]').length,1,'jedno pytanie o zapas');ok(c.querySelector('[data-rirq]').previousElementSibling.dataset.set==='0'||/\|0\|/.test(c.querySelector('[data-rir]').dataset.rir),'przy trójce');
+  train(A,'Przysiad',2);finish(A,1);const m=A.T.S.macros[0],r=A.T.macroRows(m)[0];ok(r.test>=r.now,`test ${r.test} nie niższy niż ${r.now}`);
+  A.T.S.sessions.at(-1).ex[0].sets.forEach(x=>delete x.rir);A.T.S.sessions.at(-1).ex[0].sets[0].w=95;const g=A.T.macroGoals(p).Przysiad;ok(!/-|−/.test(g.why),'słabszy test nie daje ujemnego przyrostu: '+g.why);
+});
+test('ból: jedno źródło, termin ważności, boje tylko za zgodą',async()=>{
+  const mk=(n,ago,note)=>{const st=gstate();const s=st.sessions.filter(x=>x.ex.some(e=>e.name===n));const q=JSON.parse(JSON.stringify(s[0]));q.date=iso(now-ago*7*day);q.ex=q.ex.filter(e=>e.name===n);q.ex[0].note=note;st.sessions.push(q);st.sessions.sort((a,b)=>Date.parse(a.date)-Date.parse(b.date));return st};
+  const names=p=>p.days.flatMap(d=>d.ex.map(x=>x[0])),tag={tags:['bol'],txt:''},txt={tags:[],txt:'Bolało mnie kolano'};
+  for(const n of [tag,txt]){const A=app(mk('Przysiad',2,n));await wait(40);const r=A.T.genPlan();ok(names(r.plan).includes('Przysiad'),'bój nie znika po cichu');ok(r.ev.issues.some(x=>/Przysiad.*ból/.test(x.t)),'ostrzeżenie');
+    ok(!names(A.T.genPlan({pain:{Przysiad:'swap'}}).plan).includes('Przysiad'),'zamiana na życzenie');
+    A.w.eval('genOpen()');const b=[...A.d.querySelectorAll('[data-genpain]')];eq(b.length,2,'pytanie w podglądzie');b[1].click();ok(/Przysiad →/.test(A.d.querySelector('#view').textContent));eq(A.errs,[])}
+  const D=app(mk('Martwy ciąg klasyczny',2,tag));await wait(40);ok(!names(D.T.genPlan({pain:{'Martwy ciąg klasyczny':'swap'}}).plan).some(x=>/deficyt/.test(x)),'nie na trudniejszy wariant');
+  const has=async(ago,note)=>{const A=app(mk('Wood chopper',ago,note));await wait(30);return names(A.T.genPlan().plan).includes('Wood chopper')};
+  eq([await has(2,tag),await has(2,txt),await has(12,tag)],[false,false,true],'pomocnicze: 8 tygodni przerwy, potem może wrócić');
+});
+test('uwagi: przeczenia, kilka członów, liczby',async()=>{
+  const A=app(base());await wait(30);const k=(txt,o={})=>A.T.noteRead({txt,tags:[],...o}).k;
+  const T={bol:['Zabolało mnie kolano','Pobolewa łokieć','Dyskomfort w barku','Kłucie w łokciu','bloi mnie kolano','Nie bolało kolano, ale bolał bark','Bez bólu w kolanie, za to ból w barku','Kolano bolało, bark nie bolał','Naciągnąłem przywodziciel'],
+    hold:['Zostać na 72,5','Zostaję przy 72,5 kg','zostawić ciężar','nie dokładam jeszcze','ten sam ciężar','za ciężko','Zostań przy tym ciężarze'],
+    tech:['plecy się zaokrągliły','Oderwałem biodra od ławki','nie dociągałem w ostatniej serii'],
+    null:['nie za ciężko','Nie było za ciężko, dołożyć','Nie ma sensu trzymać ciężaru, dokładam','nie oderwałem bioder tym razem','nie bujałem się wcale','bez bólu i kłucia','nic nie boli','przestało boleć','zostały 2 powtórzenia w zapasie','zostaje 2 w zapasie','nie do końca się wyspałem','dwie serie tym samym ciężarem','ciągnie w pachwinie']};
+  Object.entries(T).forEach(([w,a])=>a.forEach(t=>eq(String(k(t)),w,t)));
+  eq([k('Bolało kolano',{pain:false}),k('ciągnie w pachwinie',{pain:true})],[null,'bol'],'odpowiedź użytkownika jest ważniejsza niż słowa');
+  A.T.S.notes['tst-2-0']={0:{tags:[],txt:'ciągnie w pachwinie'}};A.T.render();const q=A.card('Przysiad').querySelectorAll('[data-notepain]');eq(q.length,2,'przy wątpliwości pytanie');q[0].click();eq(A.T.S.notes['tst-2-0'][0].tags,['bol']);
+});
+test('import: obce znaczniki i uszkodzone treningi',async()=>{
+  const A=app(base());await wait(30);const x=sesA(now-day,2,[[100,8]],[[80,8]]),y=sesB(now-2*day,2),z=JSON.parse(JSON.stringify(x));z.date=iso(now-3*day);
+  x.ex[0].note={tags:['<img id=probe src=x>','bol'],txt:'a < b'};delete y.ex[0].sets;z.ex[0].sets=['x'];
+  A.T.importAny(JSON.stringify({sessions:[x,y,z]}));eq(A.T.S.sessions.length,3,'tylko poprawny trening');ok(/Pominięto uszkodzone: 2/.test(A.toast()),A.toast());eq(A.T.S.sessions.at(-1).ex[0].note,{tags:['bol'],txt:'a < b'});
+  A.T.S.sessions.at(-1).ex[0].note.tags.push('<img id=probe src=x>');['historia','postepy','trening'].forEach(t=>{A.d.querySelector(`[data-tab=${t}]`).click();ok(!A.d.querySelector('#probe'),'bez wstrzykniętego HTML: '+t)});eq(A.errs,[]);
+  const bad=base();delete bad.sessions[1].ex[0].sets;const B=app(bad);await wait(30);ok(B.d.querySelectorAll('.ex').length>3,'uszkodzona pamięć nie blokuje ekranu');eq(B.errs,[]);
+  const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8'),js=/<script>([\s\S]*?)<\/script>/.exec(html)[1],sp=/script-src ([^;]*)/.exec(html)[1];
+  ok(!/unsafe-inline|'unsafe-eval'/.test(sp)&&sp.includes(require('crypto').createHash('sha256').update(js,'utf8').digest('base64')),'zasady strony pozwalają tylko na skrypt aplikacji');
+});
+test('synchronizacja: usunięcie na dwóch telefonach, kardio i zapis w trakcie wysyłania',async()=>{
+  const st=base({cardio:[{d:iso(now-3*day),type:'Rower',min:30}]}),files={'v2/dziennik.json':JSON.stringify({sessions:st.sessions,cardio:st.cardio})},f=ghMock(files,[]),cp=()=>JSON.parse(files['v2/dziennik.json']);
+  const A=app(JSON.parse(JSON.stringify(st)),{gh:GH,fetch:f}),B=app(JSON.parse(JSON.stringify(st)),{gh:GH,fetch:f});await wait(40);A.d.querySelector('[data-tab=historia]').click();
+  for(const q of ['[data-del="1"]','[data-cdel="0"]']){A.d.querySelector(q).click();A.d.querySelector(q).click()}
+  await A.T.ghSync(true);eq([A.T.S.sessions.length,A.T.S.cardio.length],[1,0],'na telefonie A nie wraca');await B.T.ghSync(true);await wait(20);
+  eq([B.T.S.sessions.length,B.T.S.cardio.length,cp().sessions.length,cp().cardio.length],[1,0,1,0],'usunięcie przeszło na telefon B i nie wróciło do chmury');
+  const C=app(null,{gh:GH,fetch:f});await wait(30);C.T.importAny(files['v2/dziennik.json']);eq([C.T.S.sessions.length,C.T.S.cardio.length],[1,0],'nowy telefon');
+  // ręczne przywrócenie wygrywa z usunięciem, także po synchronizacji drugiego telefonu
+  A.T.importAny(JSON.stringify({sessions:st.sessions}));await A.T.ghSync(true);await B.T.ghSync(true);await wait(700);eq([A.T.S.sessions.length,B.T.S.sessions.length],[2,2],'przywrócony wszędzie');
+  // wyścig
+  const slow=async(u,o={})=>{if(o.method==='PUT')await wait(120);return f(u,o)};const E=app(JSON.parse(JSON.stringify(st)),{gh:GH,fetch:slow});await wait(30);const p=E.T.ghSync(true);await wait(60);
+  E.d.querySelectorAll('.set [data-ok]')[0].click();E.d.querySelector('#finish').click();E.d.querySelector('#finish').click();const n=E.T.S.sessions.length;await p;eq(E.T.ghCfg().dirty,1,'kopia jeszcze nieaktualna');await wait(1600);
+  eq([cp().sessions.length,E.T.ghCfg().dirty],[n,0],'trening zapisany w trakcie trafił do chmury');
+});
+test('zastój: ten sam wynik z większym zapasem to postęp',async()=>{
+  const st=gstate();const s=st.sessions.filter(x=>x.ex.some(e=>e.name==='Powell raises'));[0,1,1].forEach((r,i)=>{const e=s[i].ex.find(e=>e.name==='Powell raises');e.sets=[14,14,14].map((w,k)=>({w,r:k===2&&i===2?11:12,rir:k===2?r:undefined}))});
+  const A=app(st);await wait(30);eq(A.T.exHist('Powell raises','blk').stalled,false);s[1].ex.find(e=>e.name==='Powell raises').sets[2].rir=0;const B=app(st);await wait(30);eq(B.T.exHist('Powell raises','blk').stalled,true,'bez wzrostu zapasu: zastój');
+});
+test('generator: dzień ponad 2 h jest skracany, ale podstawowe wzorce zostają',async()=>{
+  const st=gstate();st.sessions.forEach(s=>s.dur+=3000);const A=app(st);await wait(40);const r=A.T.genPlan(),e=r.ev.est.map(x=>Math.round(x/60)),X=r.plan.extra.sport;
+  ok(e[1]<=120&&e[2]<=120,'dni B i C do 2 h: '+e);ok(r.plan.gen.why.some(w=>/przekraczał 2 h/.test(w.t)),'powód usunięcia');
+  // dzień A: najpierw serie pomocniczych do 2, jedyny skłon zostaje, nawet gdy dzień jest trochę ponad 2 h
+  const rdl=r.plan.days[0].ex.find(x=>x[0]==='Rumuński martwy ciąg');ok(rdl&&rdl[1]===2,'jedyny skłon zostaje z 2 seriami');
+  const c=r.plan.days.flatMap(d=>d.ex.map(x=>x[0]));ok(c.includes('Ab wheel')&&!c.includes('Hollow body'),'rosnące ćwiczenie na brzuch zastępuje to, które stoi: '+c);
+});
+test('ponowne kopiowanie ze starej: nowszy trening przesuwa też tydzień i dzień',async()=>{
+  const A=app(base({week:2,day:0}));await wait(30);const o=base({week:2,day:1});o.sessions.push(sesA(now-day,2,[[100,8]],[[80,8]]));A.w.localStorage.setItem('dziennik-silowy-v1',JSON.stringify(o));
+  A.d.querySelector('[data-tab=kopia]').click();A.d.querySelector('[data-oldcopy]').click();eq([A.T.S.sessions.length,A.T.S.week,A.T.S.day],[3,2,1]);
 });
 
 (async()=>{

@@ -84,7 +84,7 @@ function viewTrening(){
         <label class="field"><input inputmode="numeric" data-k="r" value="${r.r??''}" placeholder="${sug&&sug[si]&&sug[si].r||s.t}" aria-label="Powtórzenia, seria ${lbl}"><span>pow</span></label>
         <button class="ok" data-ok aria-label="Seria zrobiona">✓</button></div>`+partRows(ei,si,r,false);
       // zapas w ostatniej serii (RIR): jedno dotknięcie po ✓, poprawia podpowiedź ciężaru na następny raz
-      if(si===sets.length-1)h+=`<div class="rirq"${r.done?'':' hidden'} data-rirq="${esc(ei)}"><span>Ile powtórzeń zostało w zapasie?</span>${[0,1,2,3].map(v=>`<button class="chip sm" data-rir="${esc(ei)}|${si}|${v}" aria-pressed="${r.rir===v}">${v===3?'3+':v}</button>`).join('')}</div>`;
+      if(test?s.top:si===sets.length-1)h+=`<div class="rirq"${r.done?'':' hidden'} data-rirq="${esc(ei)}"><span>Ile powtórzeń zostało w zapasie?</span>${[0,1,2,3].map(v=>`<button class="chip sm" data-rir="${esc(ei)}|${si}|${v}" aria-pressed="${r.rir===v}">${v===3?'3+':v}</button>`).join('')}</div>`;
     });
     h+=`<p class="meta partinfo">Przerwa albo zmiana ciężaru w trakcie serii? Dotknij numeru serii (+).</p>`;
     h+=noteBox(key);

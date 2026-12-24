@@ -45,7 +45,7 @@ function cardioHist(c,j){
 }
 function sessHist(s,i){
   return `<details class="card"><summary><h3>${esc(s.label)}</h3><span class="meta">${fdate(s.date)}, ${pl(s.ex.length,['ćwiczenie','ćwiczenia','ćwiczeń'])}${s.dur!=null?', '+fdur(s.dur):''}</span></summary>${(s.prs||[]).length?`<p class="tagline">Rekord: ${esc(s.prs.map(prText).join('; '))}</p>`:''}${s.order&&s.order.length>1?`<p class="meta">Kolejność${orderChanged(s)?' (inna niż w planie)':''}: ${esc(orderText(s.order))}</p>`:''}
-    ${s.ex.map(e=>`<p class="hist-ex"><b>${esc(e.name)}</b>${e.sec?` <span class="meta">(${fdur(e.sec)})</span>`:''}<br>${e.sets.length?e.sets.map(fmtSet).join(', '):'<span class="meta">nie wykonano</span>'}${e.note?`<br><span class="tagline">${(e.note.tags||[]).map(tagName).join(', ')}</span>${e.note.txt?`<br><i>${esc(e.note.txt)}</i>`:''}`:''}</p>`).join('')}
+    ${s.ex.map(e=>`<p class="hist-ex"><b>${esc(e.name)}</b>${e.sec?` <span class="meta">(${fdur(e.sec)})</span>`:''}<br>${e.sets.length?e.sets.map(fmtSet).join(', '):'<span class="meta">nie wykonano</span>'}${e.note?`<br><span class="tagline">${esc((e.note.tags||[]).map(tagName).join(', '))}</span>${e.note.txt?`<br><i>${esc(e.note.txt)}</i>`:''}`:''}</p>`).join('')}
     <p><button class="ghost danger" data-del="${i}">Usuń trening</button></p></details>`;
 }
 
@@ -118,7 +118,7 @@ function summary(){
     <p class="meta">Szacunek dla planu ${esc(PLANS[S.plan].name)} (z rozgrzewką i rozciąganiem):</p>${planEst(S.plan).map(x=>`<p>${esc(x.n)}: ok. <b>${fdur(x.t)}</b>${x.t>7200?' <em class="hi">ponad 2 h</em>':''}</p>`).join('')}
     ${exT.length?'<p class="meta">Najdłuższe ćwiczenia (średnio, z przerwami):</p>'+exT.map(x=>`<p>${esc(x.n)}: ${fdur(x.avg)}</p>`).join(''):''}</div>`;
   const cm=[];S.sessions.slice().reverse().forEach(s=>s.ex.forEach(e=>{if(e.note&&cm.length<10)cm.push({d:s.date,n:e.name,no:e.note})}));
-  if(cm.length)h+=`<div class="card"><h3>Ostatnie komentarze</h3>${cm.map(c=>`<p><span class="meta">${fdate(c.d)}</span> <b>${esc(c.n)}</b>${c.no.tags&&c.no.tags.length?`<br><span class="tagline">${c.no.tags.map(tagName).join(', ')}</span>`:''}${c.no.txt?`<br>${esc(c.no.txt)}`:''}</p>`).join('')}
+  if(cm.length)h+=`<div class="card"><h3>Ostatnie komentarze</h3>${cm.map(c=>`<p><span class="meta">${fdate(c.d)}</span> <b>${esc(c.n)}</b>${c.no.tags&&c.no.tags.length?`<br><span class="tagline">${esc(c.no.tags.map(tagName).join(', '))}</span>`:''}${c.no.txt?`<br>${esc(c.no.txt)}`:''}</p>`).join('')}
     <p class="meta">Treningi oznaczone jako „źle się czuję” lub „ból” nie liczą się do zastojów i trendów.</p></div>`;
   h+='<h2 class="sec">Ćwiczenie</h2>';
   return h;

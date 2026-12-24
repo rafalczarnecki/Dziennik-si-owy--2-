@@ -2,7 +2,7 @@
 <html lang="pl">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' data: blob: https://api.github.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-2lp/ngTk5OFa88vP9mFH5dVD9DzHs8ba1vb118l8Ns8=' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' data: blob: https://api.github.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#C8102E">
 <title>Dziennik siłowy 2</title>
@@ -385,7 +385,7 @@ const ALT={
   'Nordic curl':['Uginanie podudzi leżąc','Rumuński martwy ciąg']
 };
 
-const VER='2026-12-23a';
+const VER='2026-12-24a';
 // Osobna aplikacja: własny klucz pamięci. Strony z tego samego adresu (np. github.io) dzielą pamięć przeglądarki,
 // więc klucz starej aplikacji (OLDKEY) jest tu wyłącznie czytany, nigdy zapisywany.
 const KEY='dziennik-silowy-2-v1', OLDKEY='dziennik-silowy-v1';
@@ -397,9 +397,12 @@ const TR=['trening','treningi','treningów'];
 const fmt=n=>String(Math.round(n*100)/100).replace('.',',');
 const fdate=iso=>new Date(iso).toLocaleDateString('pl-PL',{day:'2-digit',month:'2-digit',year:'2-digit'});
 
-function fresh(){return {plan:'start',week:1,day:0,drafts:{},sessions:[],rest:120,tab:'trening',weak:{},extras:{},syl:true,post:null,starts:{},sylOff:{},shortRest:{},longOk:{},swaps:{},cycles:{},wEnds:{},bw:[],notes:{},cardio:[],waist:[],goal:'sport',userPlans:{},migs:[],cdraft:null,profile:'',cues:{},deleted:{}}}
+function fresh(){return {plan:'start',week:1,day:0,drafts:{},sessions:[],rest:120,tab:'trening',weak:{},extras:{},syl:true,post:null,starts:{},sylOff:{},shortRest:{},longOk:{},swaps:{},cycles:{},wEnds:{},bw:[],notes:{},cardio:[],waist:[],goal:'sport',userPlans:{},migs:[],cdraft:null,profile:'',cues:{},deleted:{},restored:{}}}
 const BWX=['Ab wheel','Dead bug (zdechły robak)','Hollow body','Unoszenie nóg w zwisie','Lina na rolce'];
 function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.sessions)){
+  // naprawa uszkodzonych wpisów, żeby jeden wadliwy trening nie blokował całej aplikacji
+  s.sessions=s.sessions.filter(x=>x&&typeof x==='object'&&!isNaN(Date.parse(x.date)));
+  s.sessions.forEach(x=>{x.ex=(Array.isArray(x.ex)?x.ex:[]).filter(e=>e&&typeof e.name==='string');x.ex.forEach(e=>{e.sets=(Array.isArray(e.sets)?e.sets:[]).filter(z=>z&&typeof z==='object');if(e.note&&!Array.isArray(e.note.tags))e.note.tags=[]})});
   s.sessions.forEach(x=>(x.ex||[]).forEach(e=>{if(BWX.includes(e.name))e.sets.forEach(z=>{z.w=null;(z.parts||[]).forEach(q=>q.w=null)})}));
   return Object.assign(fresh(),s)}}catch(e){}return fresh()}
 let S=load();
@@ -414,23 +417,27 @@ const wasLight=(s,e)=>{if(!isLight(s.plan,s.week)&&!isTest(s.plan,s.week))return
 const isTest=(plan,week)=>!!(PLANS[plan]&&(PLANS[plan].test||[]).includes(week));
 const isTestLift=ex=>ex[3]==='rampa'||MAIN_N.includes(ex[0]);
 const testEx=ex=>[ex[0],2,5,'test',2,3];
-function testE1now(name){const h=metricHistR(name).slice(-4);return h.length?Math.max(...h.map(x=>x.v)):0}
+// zapas dopisany do serii (najwyżej 3); bez wpisu 0
+const e1rir=(x,def=0)=>e1rm(x.w,x.r+Math.min(3,x.rir??def));
+function testE1now(name){const h=metricHistR(name).slice(-4);return h.length?Math.max(...h.map(x=>x.vr||x.v)):0}
 function testSug(ex){const e1=testE1now(ex[0]);if(!e1)return null;const inc=incFor(ex[0]),top=Math.max(inc,Math.floor(e1/(1+5/30)/inc+1e-6)*inc),back=Math.max(inc,Math.floor(top*.9/inc+1e-6)*inc);
   return setsFor(ex).map(st=>({w:st.top?top:back,up:false,inc}))}
 function testHint(ex){const e1=testE1now(ex[0]);
-  return {t:`Tydzień testu. Rozgrzej się jak zwykle, potem jedna ciężka seria 3 powtórzeń z 1–2 powtórzeniami w zapasie${e1?` (ciężar w polu kg wynika z szacowanego 1RM ${fmt(Math.round(e1*2)/2)} kg; jeśli rozgrzewka idzie wyraźnie lekko, dołóż 2,5 kg)`:''}. Potem 2 serie po 5 ok. 10% lżej. Bez podejścia na maksa. Trójka trafi do podsumowania cyklu w Analizie.`}}
+  return {t:`Tydzień testu. Rozgrzej się jak zwykle, potem jedna ciężka seria 3 powtórzeń z 1–2 powtórzeniami w zapasie${e1?` (ciężar w polu kg wynika z szacowanego 1RM ${fmt(Math.round(e1*2)/2)} kg; jeśli rozgrzewka idzie wyraźnie lekko, dołóż 2,5 kg)`:''}. Potem 2 serie po 5 ok. 10% lżej. Bez podejścia na maksa. Po trójce zaznacz, ile powtórzeń zostało w zapasie: bez tego wynik testu będzie zaniżony. Trójka trafi do podsumowania cyklu w Analizie.`}}
 function setsFor(ex){const a=[];if(ex[5])a.push({t:ex[5],top:true});for(let i=0;i<ex[1];i++)a.push({t:ex[2]});return a}
 function rirFor(ex,w){const v=ex[4];if(v==null||v==='')return null;return Array.isArray(v)?v[w-1]:v}
 // planowane powtórzenia ćwiczenia w zapisanym treningu; gdy nie da się ustalić z planu, a wszystkie serie mają tyle samo powtórzeń, to ta liczba
 function repsThen(s,e){
   const D=PLANS[s.plan]&&PLANS[s.plan].days[s.day], x=D&&D.ex.find(q=>q[0]===e.name||q[0]===e.from);
   if(x&&Number.isInteger(x[2]))return x[2];
+  // dodatki celu (SYL) i uzupełnienie (ADD): górna granica zakresu z planu. Bez tego seria 9 przy planie 9–12 wyglądała jak nowy zakres i zatrzymywała progresję
+  const y=[SYL,ADD].map(T=>((T[s.plan]||[])[s.day]||[]).find(q=>q[0]===e.name)).find(Boolean);if(!x&&y&&Number.isInteger(y[2]))return y[2];
   const w=e.sets.filter(q=>!q.top&&q.r&&!(q.parts&&q.parts.length)).map(q=>q.r);
   return w.length>=2&&w.every(r=>r===w[0])?w[0]:null;
 }
 function lastFor(name){for(let i=S.sessions.length-1;i>=0;i--){const s=S.sessions[i],e=s.ex.find(x=>x.name===name);if(e&&e.sets.length&&!wasLight(s,e)){
   const la=e.sets.filter(x=>!x.top&&x.rir!=null).pop(), D=PLANS[s.plan]&&PLANS[s.plan].days[s.day], px=D&&D.ex.find(q=>q[0]===name||q[0]===e.from), sy=!px&&((SYL[s.plan]||[])[s.day]||[]).some(q=>q[0]===name);
-  return{date:s.date,sets:e.sets,reps:repsThen(s,e),bad:!!(e.note&&(e.note.tags||[]).some(t=>t==='zle'||t==='bol')),rirA:la?la.rir:null,rirT:px?rirFor(px,s.week):sy?1.5:null,
+  return{date:s.date,sets:e.sets,reps:repsThen(s,e),bad:!!badDay(e),rirA:la?la.rir:null,rirT:px?rirFor(px,s.week):sy?1.5:null,
     nb:s.plan!==S.plan||(s.cycle||1)!==(S.cycles[S.plan]||1),nr:noteRead(e.note)}}}return null}
 // zapas w ostatniej serii względem planu: −1 = za mały (zostań przy ciężarze), +1 = duży zapas (podwójny krok), 0 = zgodnie z planem albo brak wpisu
 // zapas 0, gdy plan chciał zostawić co najmniej 1 powtórzenie, też zatrzymuje dokładanie
@@ -440,14 +447,31 @@ const repLim=n=>MAIN_N.includes(n)?12:20;
 // ---------- odczyt uwag ----------
 // Proste reguły na słowach, działają bez internetu. Wynik zawsze jest pokazany przy ćwiczeniu razem z cytatem, więc widać, skąd decyzja.
 const plain=t=>String(t||'').toLowerCase().replace(/ł/g,'l').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+// Tekst dzielimy na człony (kropka, przecinek, „ale”, „za to”…), a przeczenie sprawdzamy tylko tuż przed danym słowem.
+const NEG=/\b(nie|bez|brak|zaden|zadn\w*|ani|przestal\w*|zero)\b/;
+const clauses=t=>t.split(/(?:[.;!?\n]|,(?!\d)|\b(?:ale|za to|lecz|natomiast|jednak|chociaz|choc|a)\b)+/).map(x=>x.trim()).filter(Boolean);
+// czy któreś trafienie wzorca nie jest zaprzeczone w 3 słowach przed nim
+const said=(cl,re)=>cl.some(c=>[...c.matchAll(new RegExp(re.source,'g'))].some(m=>!NEG.test(c.slice(0,m.index).trim().split(/\s+/).slice(-3).join(' '))));
+const PAINRE=/\b((za|po|roz|prze)?bol(i|a|e|u|em|ec|al\w*|esn\w*|ewa\w*|ewal\w*)?|bloi|bolii|dyskomfort\w*|klu(je|lo|cie|cia|ciem|jac\w*)|strzyk\w*|strzelilo|kontuzj\w*|uraz\w*|naciagn\w*|nadciagn\w*|nadwyrez\w*)\b/;
+const MAYBE=/\b(rwie|ciagnie|ciagnelo|dretw\w*|zdretw\w*|szczypie|spuchl\w*|przeskakuj\w*|przeskoczyl\w*)\b/;
+// 'sure' = wyraźnie ból, 'maybe' = nie wiadomo (aplikacja pyta), null = brak
+function painText(txt){const cl=clauses(plain(txt));return said(cl,PAINRE)?'sure':said(cl,MAYBE)?'maybe':null}
+// jedno źródło prawdy o bólu: znacznik, potem odpowiedź na pytanie (note.pain), potem słowa
+const painOf=n=>!!n&&((n.tags||[]).includes('bol')||(n.pain!=null?n.pain:painText(n.txt)==='sure'));
+const isPain=e=>painOf(e.note);
 function noteRead(note){
-  if(!note)return null;const tg=note.tags||[],raw=(note.txt||'').trim(),t=plain(raw);
-  const neg=/\b(bez|nie|zaden|zadnego|brak)\s+(\w+\s+)?(bol\w*)/.test(t), pain=tg.includes('bol')||!neg&&/\b(bol|boli|bola|bolu|bolem|bolal\w*|klu(je|lo)|strzyk\w*|kontuzj\w*|uraz\w*)\b/.test(t);
-  const hold=/\b(zosta(c|n|w|je|ne|jemy)|trzymac|trzymaj)\b(\s+\w+){0,3}\s+(ciezar\w*|obciazeni\w*|kg)\b/.test(t)||/\bnie\s+(dokladac|dokladaj|dodawac|zwieksz\w*|podnosic|podnos)\b/.test(t)||/\b(za|zbyt)\s+(ciezk\w*|duzy\s+ciezar|duze\s+obciazenie)\b/.test(t);
-  const tech=/\b(oderwal\w*|odrywal\w*|kolysal\w*|bujal\w*|niepeln\w*)\b|nie\s+dociag\w*|nie\s+do\s+konca|(zla|slaba|gorsza)\s+technik\w*|technika\s+(sie\s+)?(sypa\w*|psu\w*|siad\w*)|mala\s+dynamik\w*/.test(t);
-  const k=pain?'bol':hold?'hold':tech?'tech':tg.includes('powt')?'powt':null;
+  if(!note)return null;const tg=note.tags||[],raw=String(note.txt||'').trim(),cl=clauses(plain(raw)),any=re=>cl.some(c=>re.test(c));
+  const stay=/\bzosta(c|n|w|wic|wiam|je|jemy|ne|niemy)\b/,W='(ciezar\\w*|obciazeni\\w*|kg)\\b';
+  const hard=said(cl,new RegExp(stay.source+'(\\s+\\S+){0,3}?\\s+'+W))||said(cl,/\bzosta(c|n|je|jemy|ne|niemy)\s+(na|przy)\s+\d+([.,]\d+)?(?!\s*(powt|w zapas|rir|ser|min))/)||said(cl,new RegExp('\\btrzyma(c|j|m|my)\\b(\\s+\\S+){0,3}?\\s+'+W))
+    ||any(/\bnie\s+(bede\s+|chce\s+|warto\s+)?(dokladac|dokladaj|dokladam|dodawac|dodawaj|dodaje|dolozyc|zwieksz\w*|podnosic|podnos|podnosze)\b/);
+  const add=said(cl,/\b(dolozyc|dokladam|dokladac|doloze|dodac|dodaje|zwiekszyc|zwiekszam)\b/);
+  const soft=said(cl,/\b(za|zbyt)\s+(ciezk\w*|duzy\s+ciezar|duze\s+obciazenie)\b/)||any(/\bten\s+sam\s+ciezar\b/);
+  const tech=said(cl,/\b(oderwal\w*|odrywal\w*|kolysal\w*|bujal\w*|niepeln\w*|zaokragl\w*|zgarbi\w*)\b|(zla|slaba|gorsza)\s+technik\w*|technika\s+(sie\s+)?(sypa\w*|psu\w*|siad\w*)|mala\s+dynamik\w*/)||any(/\bnie\s+dociag\w*|\b(ruch|zejscie|wyprost)\s+nie\s+do\s+konca|\bnie\s+do\s+konca\s+(zszed\w*|wyprost\w*|opusc\w*)/);
+  const k=painOf(note)?'bol':hard||soft&&!add?'hold':tech?'tech':tg.includes('powt')?'powt':null;
   return {k,txt:raw}}
 const NOTEWHY={bol:'była mowa o bólu. Zostań przy tym ciężarze albo zejdź niżej, a gdy ból wróci, zamień ćwiczenie',hold:'chciałeś zostać przy tym ciężarze',tech:'technika w ostatniej serii się pogorszyła, więc najpierw czyste powtórzenia, potem ciężar',powt:'oznaczyłeś za mało powtórzeń'};
+// podwójny krok tylko wtedy, gdy razem to najwyżej 7,5% ciężaru; inaczej zwykły
+const stepOf=(ex,last,rx)=>{const i=incFor(ex[0]),w=topW(last);return rx>0&&w>0&&2*i/w<=.075+1e-9?2*i:i};
 // skok ciężaru zależny od sprzętu
 function incFor(n){
   if(/hantl|Wznosy bokiem|Powell|Trap Y|Biceps z supinacją|Uginanie ramion|Wejścia na skrzynię|Przysiad bułgarski|Split squat|Wykroki/i.test(n))return 2;
@@ -485,18 +509,24 @@ function evenSets(ex,ws){
   const top=Math.max(inc,m-inc);return ws.map((_,i)=>Math.max(inc,Math.round(top*(1-.05*(ws.length-1-i))/inc)*inc))}
 // ciężary, od których wychodzi podpowiedź (z uzupełnieniem serii bez wpisanego ciężaru)
 const baseW=last=>{const a=last.sets.filter(x=>!x.top);return a.map((x,i)=>x.w||(a.slice(0,i).reverse().find(y=>y.w)||a.find(y=>y.w)||{}).w||0)};
+// Cel powtórzeń na serię, gdy ostatnio nie było kompletu: o 1 więcej niż w tej samej serii ostatnio, do granicy z planu.
+// Bez zapasu w ostatniej serii (RIR 0), po gorszym dniu albo po uwadze: powtórz wynik. Masa ciała bez zapasu: pierwsze serie trochę krótsze (najwyżej o 2 więcej niż najsłabsza), żeby starczyło sił na ostatnią.
+function repGoal(ex,last,n,bwOnly){const wk=last.sets.filter(x=>!x.top),rs=wk.map(x=>x.r||0),m=Math.min(...rs),off=Math.max(0,rs.length-n),stay=last.bad||last.nr&&last.nr.k||last.rirA===0||rirAdj(last)<0||wk.some(x=>x.parts&&x.parts.length);
+  return Array.from({length:n},(_,i)=>{const r=rs[Math.min(i+off,rs.length-1)];return Math.max(1,Math.min(ex[2],stay?(bwOnly&&last.rirA===0?Math.min(r,m+2):r):r+1))})}
 // sugerowany ciężar (i powtórzenia, gdy inne niż w planie) na każdą serię: podwójna progresja
 function suggest(ex,last,light,rt=rirFor(ex,S.week),lo){
   if(!last||ex[2]==='max')return null;
   const inc0=incFor(ex[0]), sets=setsFor(ex), work=last.sets.filter(x=>!x.top), bw=baseW(last), nt=sets[0].top?1:0;
+  // lżejszy tydzień z masą ciała: najsłabsza seria razem z zapasem, minus 2
+  if(light&&!bw.some(Boolean)){const m=Math.min(...work.map(x=>x.r||0));return m>0?sets.map(()=>({w:null,r:Math.max(1,Math.min(ex[2],m+Math.min(3,last.rirA??0)-2)),up:false,inc:inc0})):null}
   if(light)return sets.map((st,i)=>{const w=st.top?(last.sets.find(x=>x.top)||{}).w:bw[i-nt]??bw[bw.length-1];return w?{w:Math.max(inc0,Math.floor(w*.9/inc0+1e-6)*inc0),up:false,inc:inc0}:null});
   const reps=ex[2], rx=rirAdj(last), full=work.length>=ex[1]-1&&work.length>0&&work.every(x=>(x.r||0)>=reps&&!(x.parts&&x.parts.length)); // o jedną serię mniej też się liczy: plan mógł dostać dodatkową serię
   const ok=full&&!last.bad&&rx>=0&&!(last.nr&&last.nr.k);
   // masa ciała bez obciążenia: powtórzenia zamiast ciężaru
   if(!bw.some(Boolean)){const m=Math.min(...work.map(x=>x.r||0));if(!work.length||!m)return null;
     if(ok&&m>=reps+2&&/^(Podciąganie|Pompki na poręczach)/.test(ex[0]))return sets.map(()=>({w:2.5,r:reps,up:true,inc:inc0}));
-    const r=ok?m+1:!full&&!last.bad&&last.rirA===0?Math.max(1,Math.min(reps,m)):null;return r?sets.map(()=>({w:null,r,up:false,inc:inc0})):null}
-  const inc=inc0*(rx>0?2:1);
+    const rg=ok?sets.map(()=>m+1):full?null:repGoal(ex,last,sets.length,true);return rg?rg.map(r=>({w:null,r,up:false,inc:inc0})):null}
+  const inc=stepOf(ex,last,rx);
   // mniej serii niż ostatnio: odpowiednikami są ostatnie (najcięższe) serie, a nie pierwsze
   const off=Math.max(0,work.length-(sets.length-nt));
   const f=convF(ex,last,rt);
@@ -508,11 +538,12 @@ function suggest(ex,last,light,rt=rirFor(ex,S.week),lo){
   if(bigStep(ex,last)&&ok){const m=microStep(ex,last,lo,rx>0);return sets.map(st=>st.top?null:{w:m.w,r:m.r,up:m.up,inc:inc0})}
   const cur=sets.slice(nt).map((_,j)=>bw[j+off]||bw[bw.length-1]||null), ev2=nt?null:evenSets(ex,cur);
   if(ev2)return ev2.map(w=>({w,up:false,inc:inc0,even:true}));
+  const goal=!full&&ex[3]!=='rampa'&&work.length?repGoal(ex,last,sets.length-nt):null;
   return sets.map((st,i)=>{const j=i-nt, p=st.top?(last.sets.find(x=>x.top)||last.sets[0]):null, w=st.top?p&&p.w:cur[j];if(!w)return null;
     const up=st.top?(!last.bad&&!(last.nr&&last.nr.k)&&(p.r||0)>=st.t&&!(p.parts&&p.parts.length)):ok; // rampa rośnie w całości: gdyby rosła tylko ostatnia seria, pierwsze stawałyby się rozgrzewką
     const ev=!st.top&&ok?rampEven(ex,last,inc):null; // za duże kroki rampy: pola dostają wyrównane ciężary
     if(ev&&ev[j+off]!=null)return {w:ev[j+off],up:ev[j+off]>w,inc:inc0};
-    return {w:Math.round((w+(up?inc:0))*100)/100,up,inc:inc0}});
+    return {w:Math.round((w+(up?inc:0))*100)/100,up,inc:inc0,...(goal&&!st.top&&goal[j]<reps?{r:goal[j]}:{})}});
 }
 // ---------- serie rozgrzewkowe i talerze ----------
 // Sztanga: pierwszy bój dnia (albo pierwsze ćwiczenie dnia) pełna drabinka: pusty gryf ×10, potem ok. 40/60/75/85% ciężaru 1. serii (×5/3/2/1);
@@ -580,26 +611,27 @@ function rampGap(ex,last,add){
 }
 function hintFor(ex,last,light,rt=rirFor(ex,S.week),lo){
   const reps=ex[2];
-  if(light)return {t:reps==='max'||!(last&&last.sets.some(x=>x.w))?'Lżejszy tydzień: o jedną serię mniej. Skończ każdą serię z wyraźnym zapasem, bez bicia wyniku.':'Lżejszy tydzień: o jedną serię mniej i ciężar ok. 10% niższy niż ostatnio (jest już w polach kg). Nie dokładaj. Od następnego tygodnia wracasz do pełnych ciężarów.'};
+  if(light)return {t:reps==='max'||!(last&&last.sets.some(x=>x.w))?'Lżejszy tydzień: o jedną serię mniej. '+(reps!=='max'&&last?'Powtórzenia w polach są niższe niż ostatnio. ':'')+'Skończ każdą serię z wyraźnym zapasem, bez bicia wyniku.':'Lżejszy tydzień: o jedną serię mniej i ciężar ok. 10% niższy niż ostatnio (jest już w polach kg). Nie dokładaj. Od następnego tygodnia wracasz do pełnych ciężarów.'};
   if(!last) return {t:reps==='max'?(UNIT[ex[0]]==='s'?'Pierwszy raz: utrzymaj stałe, spokojne tempo przez cały czas serii.':'Pierwszy raz: zrób tyle powtórzeń, ile dasz radę czysto.'):'Pierwszy raz: dobierz ciężar tak, żeby zostały ci 2–3 powtórzenia w zapasie.'};
   const nk=last.nr&&last.nr.k, why=nk?`Z twojej ostatniej uwagi: ${NOTEWHY[nk]}.`:'';
   if(reps==='max'){const tot=last.sets.reduce((a,s)=>a+(s.r||0),0);return {t:nk==='bol'?why:'Ostatnio łącznie '+tot+(UNIT[ex[0]]==='s'?' s.':' powt.')+' Spróbuj pobić ten wynik.'}}
   const work=last.sets.filter(s=>!s.top), kg=work.some(s=>s.w), inc0=incFor(ex[0]), g=suggest(ex,last,false,rt,lo), g1=g&&g.find(x=>x);
   const evenT='Pierwsze serie były dużo lżejsze od ostatniej i działały jak rozgrzewka. Ciężary w polach kg są wyrównane, a najcięższa seria trochę lżejsza, bo wcześniejsze będą trudniejsze.';
   if(kg&&g1&&g1.conv&&g1.up)return {up:true,t:`Nowy blok, pora na ${fmt(g1.w)} kg. Zacznij od ok. ${g1.r} powtórzeń i dobij do ${reps}.`};
-  if(kg&&g1&&g1.conv)return {t:`${repShift(ex,last)?`Nowy zakres: ${reps} powtórzeń zamiast ${last.reps}.`:'Nowy blok zaczyna się z większym zapasem.'} Ciężary w polach kg są przeliczone z ostatniego treningu i z zapasu na ten tydzień.${g1.r&&g1.r!==reps?` Cel: ${g1.r} powtórzeń.`:''}${g1.even?' '+evenT:''} ${why||`Jeśli zostaje więcej zapasu, niż mówi plan, dołóż ${fmt(inc0)} kg.`}`};
+  if(kg&&g1&&g1.conv)return {t:`${repShift(ex,last)?`Nowy zakres: ${reps} powtórzeń zamiast ${last.reps}.`:'Nowy blok zaczyna się z większym zapasem.'} Ciężary w polach kg są przeliczone z ostatniego treningu i z zapasu na ten tydzień.${last.rirA!=null&&rt!=null&&last.rirA+1<rt?` Powinny zostawić ok. ${fmt(last.rirA+1)} powt. zapasu, trochę mniej niż ${fmt(rt)} z planu, żeby początek bloku nie był za lekki.`:''}${g1.r&&g1.r!==reps?` Cel: ${g1.r} powtórzeń.`:''}${g1.even?' '+evenT:''} ${why||`Jeśli zostaje więcej zapasu, niż mówi plan, dołóż ${fmt(inc0)} kg.`}`};
   const all=work.length>=ex[1]-1&&work.length>0&&work.every(s=>(s.r||0)>=reps), parts=work.some(s=>s.parts&&s.parts.length);
   const rx=rirAdj(last), rg=x=>x>=3?'3+':fmt(x);
   if(last.bad||nk)return {t:nk&&!last.bad?why:nk==='bol'?why:'Ostatnio trening był oznaczony jako gorszy dzień. '+(kg?'Zostań przy tych samych ciężarach.':'Zostań przy tych samych powtórzeniach.')};
   if(kg&&g1&&g1.even)return {t:evenT};
   if(all&&!parts&&rx<0)return {t:`Ostatnia seria z zapasem ${rg(last.rirA)}, a plan zakładał ${rg(last.rirT)}. Zostań przy tym ${kg?'ciężarze':'wyniku'}, aż ostatnia seria zostawi zapas z planu.`};
   if(all&&!parts&&!kg)return {up:true,t:g1&&g1.w?`Masz już po ${Math.min(...work.map(s=>s.r))} powtórzeń w każdej serii. Dołóż ${fmt(g1.w)} kg i wróć do ${reps}.`:`Wszystkie serie zaliczone. Następnym razem zrób o 1 powtórzenie więcej w każdej serii. Ciężar dołóż dopiero po ${reps+2} powtórzeniach w każdej serii.`};
-  if(!kg&&g1&&g1.r&&g1.r<reps)return {t:`Ostatnio serie kończyły się bez zapasu. Zrób każdą po ${g1.r}, równo i z zapasem z planu, a potem dokładaj po 1 powtórzeniu.`};
-  if(parts)return {t:'Ostatnio część serii wymagała przerwy w środku. Zostań przy ciężarze lub zejdź o 2,5 kg, aż zrobisz każdą serię w całości.'};
+  if(!kg&&last.rirA===0&&g1&&g1.r)return {t:`Ostatnio nie zostało nic w zapasie. Rozłóż siły: ${g.map(x=>x.r).join(', ')}. Gdy zrobisz to z zapasem, dokładaj po 1 powtórzeniu.`};
+  if(parts)return {t:'Ostatnio część serii wymagała przerwy w środku. '+(kg?'Zostań przy ciężarze lub zejdź o 2,5 kg, aż zrobisz każdą serię w całości.':'Zrób krótsze serie, ale każdą w całości, bez przerwy w środku.')};
   if(all&&bigStep(ex,last)){const m=microStep(ex,last,lo,rx>0);
     return m.up?{up:true,t:`Pora na ${fmt(m.w)} kg. Zacznij od ok. ${m.r} powtórzeń i dobij do ${reps}.`}:{up:true,t:`Skok na ${fmt(m.w+m.inc)} kg to +${Math.round(m.inc/m.w*100)}%, za dużo naraz. Zostań przy ${fmt(m.w)} kg i zrób po ${m.r} powtórzeń. Cięższe weź po ${m.at} powtórzeniach w każdej serii.`}}
-  if(all){const k=inc0*(rx>0?2:1),inc=fmt(k),big=rx>0?`Ostatnio został duży zapas (${rg(last.rirA)} przy planie ${rg(last.rirT)}), więc podwójny krok. `:'';
+  if(all){const k=stepOf(ex,last,rx),inc=fmt(k),big=rx>0&&k>inc0?`Ostatnio został duży zapas (${rg(last.rirA)} przy planie ${rg(last.rirT)}), więc podwójny krok. `:'';
     return {up:true,t:big+(ex[3]==='rampa'?`Wszystkie serie zaliczone. Dołóż ${inc} kg w każdej serii rampy (podpowiedź jest już w polach kg).`+rampGap(ex,last,k):`Wszystkie serie zaliczone. Dołóż ${inc} kg (podpowiedź jest już w polach kg).`)}}
+  if(g&&g.some(x=>x&&x.r&&x.r<reps)&&last.rirA!==0)return {t:`${kg?'Zostań przy tym ciężarze i zrób':'Zrób'} o 1 powtórzenie więcej niż ostatnio (już w polach). Cel: ${reps} w każdej serii.`};
   return {t:kg?'Zostań przy tym ciężarze i dobij do '+reps+' powtórzeń w każdej serii.':`Dobij do ${reps} powtórzeń w każdej serii, z zapasem z planu.`};
 }
 // zastój w ćwiczeniach pomocniczych: ta sama miara co w generatorze (co najmniej 2 tygodnie bez poprawy ciężaru i powtórzeń)
@@ -629,8 +661,8 @@ const VSTART={'Przysiad z pauzą':.88,'Front squat':.8,'Wyciskanie z pauzą 2 s'
 const liftOf=n=>Object.values(LIFTS).find(L=>L.names.includes(n));
 const TAGS=[['zle','Źle się czuję'],['koniec','Kończę trening na tym ćwiczeniu'],['powt','Za mało powtórzeń'],['ciezar','Zmieniony ciężar'],['przerwy','Dłuższe przerwy'],['bol','Ból lub dyskomfort']];
 const tagName=id=>(TAGS.find(t=>t[0]===id)||[,id])[1];
-// treningi oznaczone „źle się czuję” lub „ból” nie liczą się do zastoju i trendów
-const badDay=e=>e.note&&(e.note.tags||[]).some(t=>t==='zle'||t==='bol');
+// treningi oznaczone „źle się czuję” albo z bólem (znacznik lub słowa w uwadze) nie liczą się do zastoju i trendów
+const badDay=e=>!!e.note&&((e.note.tags||[]).includes('zle')||isPain(e));
 function notes(){return S.notes[dkey()]||(S.notes[dkey()]={})}
 let noteOpen=null;
 function noteBox(key){
@@ -639,12 +671,13 @@ function noteBox(key){
   const tags=(n&&n.tags)||[];
   return `<div class="note-box"><div class="row tags">${TAGS.map(([id,l])=>`<button class="chip" data-tag="${esc(key)}|${id}" aria-pressed="${tags.includes(id)}">${l}</button>`).join('')}</div>
     <textarea data-note="${esc(key)}" placeholder="Np. zmiana ciężaru na 90 kg w 3. serii, bo…" aria-label="Komentarz do ćwiczenia">${esc((n&&n.txt)||'')}</textarea>
+    ${n&&n.pain==null&&!tags.includes('bol')&&painText(n.txt)?`<div class="row"><span>Czy chodzi o ból w trakcie ćwiczenia?</span><button class="chip sm" data-notepain="${esc(key)}|1">Tak</button><button class="chip sm" data-notepain="${esc(key)}|0">Nie</button></div>`:''}
     ${tags.includes('koniec')?'<button class="primary" data-finishnow="1">Zapisz trening teraz</button>':''}
     <button class="link" data-noteclear="${esc(key)}">${n?'Usuń komentarz':'Zamknij'}</button></div>`;
 }
 function metricHistR(name){
-  return S.sessions.map(s=>{const e=s.ex.find(x=>x.name===name);if(!e||badDay(e)||wasLight(s,e))return null;let b=0,br=0;
-    e.sets.forEach(x=>{if(x.w&&x.r&&x.r<=repLim(name)){const v=e1rm(x.w,x.r);if(v>b){b=v;br=x.r}}});return b?{v:b,r:repsThen(s,e)||br}:null}).filter(v=>v!=null);
+  return S.sessions.map(s=>{const e=s.ex.find(x=>x.name===name);if(!e||badDay(e)||wasLight(s,e))return null;let b=0,br=0,vr=0;
+    e.sets.forEach(x=>{if(x.w&&x.r&&x.r<=repLim(name)){const v=e1rm(x.w,x.r);vr=Math.max(vr,e1rir(x));if(v>b){b=v;br=x.r}}});return b?{v:b,vr,r:repsThen(s,e)||br}:null}).filter(v=>v!=null);
 }
 const metricHist=name=>metricHistR(name).map(x=>x.v);
 // zastój: dwa ostatnie treningi (tygodnie) nie przebiły wyniku sprzed nich
@@ -3565,7 +3598,7 @@ function viewTrening(){
         <label class="field"><input inputmode="numeric" data-k="r" value="${r.r??''}" placeholder="${sug&&sug[si]&&sug[si].r||s.t}" aria-label="Powtórzenia, seria ${lbl}"><span>pow</span></label>
         <button class="ok" data-ok aria-label="Seria zrobiona">✓</button></div>`+partRows(ei,si,r,false);
       // zapas w ostatniej serii (RIR): jedno dotknięcie po ✓, poprawia podpowiedź ciężaru na następny raz
-      if(si===sets.length-1)h+=`<div class="rirq"${r.done?'':' hidden'} data-rirq="${esc(ei)}"><span>Ile powtórzeń zostało w zapasie?</span>${[0,1,2,3].map(v=>`<button class="chip sm" data-rir="${esc(ei)}|${si}|${v}" aria-pressed="${r.rir===v}">${v===3?'3+':v}</button>`).join('')}</div>`;
+      if(test?s.top:si===sets.length-1)h+=`<div class="rirq"${r.done?'':' hidden'} data-rirq="${esc(ei)}"><span>Ile powtórzeń zostało w zapasie?</span>${[0,1,2,3].map(v=>`<button class="chip sm" data-rir="${esc(ei)}|${si}|${v}" aria-pressed="${r.rir===v}">${v===3?'3+':v}</button>`).join('')}</div>`;
     });
     h+=`<p class="meta partinfo">Przerwa albo zmiana ciężaru w trakcie serii? Dotknij numeru serii (+).</p>`;
     h+=noteBox(key);
@@ -3625,7 +3658,7 @@ function cardioHist(c,j){
 }
 function sessHist(s,i){
   return `<details class="card"><summary><h3>${esc(s.label)}</h3><span class="meta">${fdate(s.date)}, ${pl(s.ex.length,['ćwiczenie','ćwiczenia','ćwiczeń'])}${s.dur!=null?', '+fdur(s.dur):''}</span></summary>${(s.prs||[]).length?`<p class="tagline">Rekord: ${esc(s.prs.map(prText).join('; '))}</p>`:''}${s.order&&s.order.length>1?`<p class="meta">Kolejność${orderChanged(s)?' (inna niż w planie)':''}: ${esc(orderText(s.order))}</p>`:''}
-    ${s.ex.map(e=>`<p class="hist-ex"><b>${esc(e.name)}</b>${e.sec?` <span class="meta">(${fdur(e.sec)})</span>`:''}<br>${e.sets.length?e.sets.map(fmtSet).join(', '):'<span class="meta">nie wykonano</span>'}${e.note?`<br><span class="tagline">${(e.note.tags||[]).map(tagName).join(', ')}</span>${e.note.txt?`<br><i>${esc(e.note.txt)}</i>`:''}`:''}</p>`).join('')}
+    ${s.ex.map(e=>`<p class="hist-ex"><b>${esc(e.name)}</b>${e.sec?` <span class="meta">(${fdur(e.sec)})</span>`:''}<br>${e.sets.length?e.sets.map(fmtSet).join(', '):'<span class="meta">nie wykonano</span>'}${e.note?`<br><span class="tagline">${esc((e.note.tags||[]).map(tagName).join(', '))}</span>${e.note.txt?`<br><i>${esc(e.note.txt)}</i>`:''}`:''}</p>`).join('')}
     <p><button class="ghost danger" data-del="${i}">Usuń trening</button></p></details>`;
 }
 
@@ -3698,7 +3731,7 @@ function summary(){
     <p class="meta">Szacunek dla planu ${esc(PLANS[S.plan].name)} (z rozgrzewką i rozciąganiem):</p>${planEst(S.plan).map(x=>`<p>${esc(x.n)}: ok. <b>${fdur(x.t)}</b>${x.t>7200?' <em class="hi">ponad 2 h</em>':''}</p>`).join('')}
     ${exT.length?'<p class="meta">Najdłuższe ćwiczenia (średnio, z przerwami):</p>'+exT.map(x=>`<p>${esc(x.n)}: ${fdur(x.avg)}</p>`).join(''):''}</div>`;
   const cm=[];S.sessions.slice().reverse().forEach(s=>s.ex.forEach(e=>{if(e.note&&cm.length<10)cm.push({d:s.date,n:e.name,no:e.note})}));
-  if(cm.length)h+=`<div class="card"><h3>Ostatnie komentarze</h3>${cm.map(c=>`<p><span class="meta">${fdate(c.d)}</span> <b>${esc(c.n)}</b>${c.no.tags&&c.no.tags.length?`<br><span class="tagline">${c.no.tags.map(tagName).join(', ')}</span>`:''}${c.no.txt?`<br>${esc(c.no.txt)}`:''}</p>`).join('')}
+  if(cm.length)h+=`<div class="card"><h3>Ostatnie komentarze</h3>${cm.map(c=>`<p><span class="meta">${fdate(c.d)}</span> <b>${esc(c.n)}</b>${c.no.tags&&c.no.tags.length?`<br><span class="tagline">${esc(c.no.tags.map(tagName).join(', '))}</span>`:''}${c.no.txt?`<br>${esc(c.no.txt)}`:''}</p>`).join('')}
     <p class="meta">Treningi oznaczone jako „źle się czuję” lub „ból” nie liczą się do zastojów i trendów.</p></div>`;
   h+='<h2 class="sec">Ćwiczenie</h2>';
   return h;
@@ -3737,7 +3770,7 @@ function viewExercise(){
 }
 
 // ---------- widok: kopia ----------
-const KEEP=['deleted','acts','sessions','bw','weak','extras','swaps','sylOff','shortRest','cycles','syl','cardio','waist','goal','userPlans','migs','profile','plan','week','day','cues','macros','bar','plates'];
+const KEEP=['deleted','restored','acts','sessions','bw','weak','extras','swaps','sylOff','shortRest','cycles','syl','cardio','waist','goal','userPlans','migs','profile','plan','week','day','cues','macros','bar','plates'];
 async function saveFile(name,data,mime){
   const box=$('#exptxt'); if(box){box.hidden=false;box.value=data}
   let dl=null; try{dl=window.claude&&await window.claude.use('downloads')}catch(e){}
@@ -3853,7 +3886,7 @@ function plansCard(){
 }
 // stara aplikacja w tej samej przeglądarce: tylko odczyt
 function oldData(){try{const o=JSON.parse(localStorage.getItem(OLDKEY));return o&&Array.isArray(o.sessions)&&o.sessions.length?o:null}catch(e){return null}}
-function oldCard(){const o=oldData();if(!o)return '';const have=new Set(S.sessions.map(x=>x.date)),n=o.sessions.filter(x=>!have.has(x.date)&&!(S.deleted||{})[x.date]).length;
+function oldCard(){const o=oldData();if(!o)return '';const have=new Set(S.sessions.map(x=>x.date)),n=o.sessions.filter(x=>!have.has(x.date)&&!isDel(x.date)).length;
   return `<div class="card"><h3>Dane ze starej aplikacji</h3><p class="note">${n?`W starej aplikacji są ${pl(n,TR)}, których tu nie ma.`:'Wszystkie treningi ze starej aplikacji już tu są.'} Kopiowanie tylko czyta: w starej aplikacji nic się nie zmienia.</p>${n?'<button class="ghost" data-oldcopy="1">Skopiuj dane ze starej aplikacji</button>':''}</div>`}
 function viewKopia(){
   const bw=S.bw.slice(-5).reverse(), ws=(S.waist||[]).slice(-5).reverse();
@@ -3915,27 +3948,28 @@ async function ghPut(path,text,msg){
   const r=await ghApi('/contents/'+path,{method:'PUT',body:JSON.stringify({message:msg,content:b64e(text),sha})});
   if(!r.ok)throw new Error(ghErr(r.status));
 }
-let ghT=null,ghBusy=false;
+let ghT=null,ghBusy=false,ghRev=0,ghAgain=false;
 // zaznacza zmianę i wysyła kopię po chwili (kilka szybkich zmian = jedna kopia)
-function ghMark(delay=4000){const c=ghCfg();if(!c.token||!c.repo)return;ghSet({dirty:1});clearTimeout(ghT);ghT=setTimeout(()=>ghSync(),delay)}
+function ghMark(delay=4000){const c=ghCfg();if(!c.token||!c.repo)return;ghRev++;ghSet({dirty:1});clearTimeout(ghT);ghT=setTimeout(()=>ghSync(),delay)}
 async function ghSync(manual){
   const c=ghCfg(); if(!c.token||!c.repo){if(manual)toast('Najpierw połącz repozytorium');return}
   if(!navigator.onLine){ghSet({dirty:1});if(manual)toast('Brak internetu. Kopia wyśle się, gdy wróci połączenie.');return}
-  if(ghBusy)return; ghBusy=true;
+  if(ghBusy){ghAgain=true;return} ghBusy=true;const rev=ghRev;
   try{
     // najpierw sprawdzenie, czy na GitHubie nie ma treningów, których brakuje w tym telefonie (np. z innego urządzenia): wtedy scalamy, nie nadpisujemy
     const g=await ghApi('/contents/'+GHF.data,{headers:{Accept:'application/vnd.github.raw+json'}});
     if(g.ok){let rem=null;try{rem=JSON.parse(await g.text())}catch(e){}
-      if(rem&&Array.isArray(rem.sessions)){const have=new Set(S.sessions.map(x=>x.date));
-        if(rem.sessions.some(x=>x&&x.date&&!have.has(x.date)&&!(S.deleted||{})[x.date])){ghBusy=false;importData(rem,true);return}}}
+      if(rem&&Array.isArray(rem.sessions)){if(mergeDel(rem)){save();render()}
+        const have=new Set(S.sessions.map(x=>x.date)),news=(k,p)=>Array.isArray(rem[k])&&rem[k].some(x=>x&&x.d&&!(S[k]||[]).some(y=>y.d===x.d)&&!(p&&isDel(p+x.d)));
+        if(rem.sessions.some(x=>x&&!have.has(x.date)&&!isDel(x.date)&&fixSession(x))||news('cardio','c:')||news('bw')||news('waist')){ghBusy=false;importData(rem,true);return}}}
     else if(g.status!==404)throw new Error(ghErr(g.status));
     const o={app:'dziennik-silowy-2',v:3};KEEP.forEach(k=>o[k]=S[k]);
     const stamp=new Date().toLocaleString('pl-PL');
     await ghPut(GHF.data,JSON.stringify(o,null,1),'Kopia z telefonu '+stamp);
     await ghPut(GHF.md,mdExport(),'Eksport dla Claude '+stamp);
-    ghSet({dirty:0,last:Date.now(),err:''}); if(manual)toast('Kopia wysłana na GitHuba');
+    ghSet({dirty:ghRev===rev?0:1,last:Date.now(),err:''}); // zmiana w trakcie wysyłania: kopia nie jest jeszcze aktualna if(manual)toast('Kopia wysłana na GitHuba');
   }catch(e){const m=e&&e.message&&!/fetch|network/i.test(e.message)?e.message:'Brak połączenia z GitHubem. Spróbuję ponownie później.';ghSet({dirty:1,err:m});if(manual)toast(m)}
-  finally{ghBusy=false;if(S.tab==='kopia')render()}
+  finally{ghBusy=false;if((ghAgain||ghRev!==rev)&&!ghCfg().err){ghAgain=false;clearTimeout(ghT);ghT=setTimeout(()=>ghSync(),500)}if(S.tab==='kopia')render()}
 }
 // plany od Claude: plik plany.json w tym samym prywatnym repozytorium; wczytywany sam, gdy się zmieni
 async function ghPlans(manual){
@@ -4014,7 +4048,7 @@ $('#view').addEventListener('input',e=>{
   if(cta){S.cues=S.cues||{};const n=cta.dataset.cue,v=cta.value;if(v.trim())S.cues[n]=v;else if(PLANCUES[n])S.cues[n]='';else delete S.cues[n];save();return}
   if(e.target.id==='cmin'||e.target.id==='cnote'){S.cdraft=S.cdraft||{};S.cdraft[e.target.id==='cmin'?'min':'note']=e.target.value;save();return}
   const ta=e.target.closest('textarea[data-note]');
-  if(ta){const n=notes(),k=ta.dataset.note;n[k]=Object.assign(n[k]||{tags:[]},{txt:ta.value});save();return}
+  if(ta){const n=notes(),k=ta.dataset.note;n[k]=Object.assign(n[k]||{tags:[]},{txt:ta.value});delete n[k].pain;save();return}
   const pin=e.target.closest('.part input');
   if(pin){const row=pin.closest('.part'),d=draft(),ei=row.dataset.ex,si=+row.dataset.set,pi=+row.dataset.part;
     const r=((d[ei]=d[ei]||[])[si]=d[ei][si]||{});(r.parts=r.parts||[])[pi]=Object.assign(r.parts[pi]||{},{[pin.dataset.k]:pin.value});save();return}
@@ -4035,7 +4069,11 @@ function switchPlan(k){const P=PLANS[k],last=[...S.sessions].reverse().find(s=>s
 $('#view').addEventListener('click',async e=>{
   const t=e.target.closest('button'); if(!t)return;
   if(t.dataset.plan&&PLANS[t.dataset.plan])return switchPlan(t.dataset.plan);
-  if(t.dataset.oldcopy){const o=oldData();return o?importData(o,true):toast('Nie znaleziono danych starej aplikacji')}
+  if(t.dataset.oldcopy){const o=oldData();if(!o)return toast('Nie znaleziono danych starej aplikacji');
+    // ten sam blok w obu aplikacjach, a w starej jest nowszy trening: przejmij też tydzień i dzień
+    const nw=x=>Math.max(0,...x.sessions.map(q=>Date.parse(q.date)||0)),move=S.sessions.length&&o.plan===S.plan&&nw(o)>nw(S);
+    importData(o,true);if(move&&PLANS[S.plan].days[o.day]){S.week=o.week||1;S.day=o.day||0;S.cycles=Object.assign({},S.cycles,{[S.plan]:(o.cycles||{})[S.plan]||S.cycles[S.plan]||1});save();render()}return}
+  if(t.dataset.genpain){const [n,v]=t.dataset.genpain.split('|');GPAIN[n]=v;const y=window.scrollY;genOpen(true);window.scrollTo(0,y);return}
   if(t.dataset.gen){return genOpen()}
   if(t.dataset.gendrop){GENV=null;render();return toast('Plan odrzucony')}
   if(t.dataset.goalpm&&GENV){const [n,sg]=t.dataset.goalpm.split('|'),gl=GENV.macro.goals[n];if(gl)gl.goal=Math.max(gl.base,gl.goal+(sg==='+'?2.5:-2.5));return render()}
@@ -4066,7 +4104,7 @@ $('#view').addEventListener('click',async e=>{
       if(it.ss&&it.first){stopTimer();toast('Od razu: '+it.partner)} else startTimer(it.rest);
     } else {cur.done=false; delete cur.t;}
     (d[ei]=d[ei]||[])[si]=cur; save(); wIn.value=cur.w??''; rIn.value=cur.r??''; row.classList.toggle('done',!!cur.done);
-    if(si===setsFor(ex).length-1){const q=[...document.querySelectorAll('[data-rirq]')].find(x=>x.dataset.rirq===ei);if(q)q.hidden=!cur.done}
+    if(si===setsFor(ex).length-1||s.top){const q=[...document.querySelectorAll('[data-rirq]')].find(x=>x.dataset.rirq===ei);if(q)q.hidden=!cur.done}
     return;
   }
   if(t.dataset.rir){const a=t.dataset.rir.split('|'),v=+a.pop(),si=+a.pop(),ei=a.join('|'),d=draft(),rows=(d[ei]=d[ei]||[]),cur=rows[si]=Object.assign({},rows[si]);
@@ -4076,7 +4114,7 @@ $('#view').addEventListener('click',async e=>{
   }
   if(t.id==='finish'||t.dataset.finishnow){
     const P=PLANS[S.plan], D=P.days[S.day], d=draft();
-    const ex=dayEx().map(({key,ex:x,orig})=>{const tops=setsFor(x);return{name:x[0],from:orig||undefined,sets:(d[key]||[]).map((r,si)=>r&&r.done?{w:num(r.w),r:num(r.r),top:tops[si]&&tops[si].top||undefined,t:r.t||undefined,rir:r.rir!=null?r.rir:undefined,parts:(r.parts||[]).filter(p=>num(p.r)).map(p=>({w:num(p.w)??num(r.w),r:num(p.r)})).filter((p,_,a)=>a.length)||undefined}:null).filter(Boolean),note:(()=>{const n=notes()[key];return n&&((n.tags&&n.tags.length)||n.txt)?{tags:n.tags||[],txt:(n.txt||'').trim()}:undefined})()}}).filter(x=>x.sets.length||x.note);
+    const ex=dayEx().map(({key,ex:x,orig})=>{const tops=setsFor(x);return{name:x[0],from:orig||undefined,sets:(d[key]||[]).map((r,si)=>r&&r.done?{w:num(r.w),r:num(r.r),top:tops[si]&&tops[si].top||undefined,t:r.t||undefined,rir:r.rir!=null?r.rir:undefined,parts:(r.parts||[]).filter(p=>num(p.r)).map(p=>({w:num(p.w)??num(r.w),r:num(p.r)})).filter((p,_,a)=>a.length)||undefined}:null).filter(Boolean),note:(()=>{const n=notes()[key];return n&&((n.tags&&n.tags.length)||n.txt)?{tags:n.tags||[],txt:(n.txt||'').trim(),...(n.pain!=null?{pain:n.pain}:{})}:undefined})()}}).filter(x=>x.sets.length||x.note);
     if(!ex.length) return toast('Odhacz ✓ przynajmniej jedną serię albo dodaj komentarz');
     if(!twoTap('finish',t,'Dotknij ponownie, aby zapisać'))return;
     armed=null;
@@ -4115,16 +4153,17 @@ $('#view').addEventListener('click',async e=>{
   if(t.id==='csave'){const c=S.cdraft||{},m=num(c.min);if(!m||m<1||m>600){$('#cmin').focus();return toast('Wpisz czas kardio w minutach')}
     (S.cardio=S.cardio||[]).push({d:new Date().toISOString(),type:c.type||CTYPES[0],min:Math.round(m),feel:c.feel||'',nose:!!c.nose,note:(c.note||'').trim()});
     S.cdraft={type:c.type,feel:'',nose:true,min:'',note:''};save();render();ghMark();return toast('Zapisano kardio')}
-  if(t.dataset.cdel!=null){if(!twoTap('cdel'+t.dataset.cdel,t,'Na pewno? Dotknij ponownie'))return;armed=null;const [gone]=S.cardio.splice(+t.dataset.cdel,1);if(gone)(S.deleted=S.deleted||{})['c:'+gone.d]=Date.now();save();render();ghMark();return toast('Usunięto')}
+  if(t.dataset.cdel!=null){if(!twoTap('cdel'+t.dataset.cdel,t,'Na pewno? Dotknij ponownie'))return;armed=null;const [gone]=S.cardio.splice(+t.dataset.cdel,1);if(gone)markDel('c:'+gone.d);save();render();ghMark();return toast('Usunięto')}
   if(t.dataset.goal){S.goal=t.dataset.goal;rebuildSyl();save();render();ghMark();return toast('Cel: '+GOAL().name)}
   if(t.id==='waistsave'){const v=num($('#waistin').value);if(!v||v<50||v>200)return toast('Wpisz obwód w pasie w cm');(S.waist=S.waist||[]).push({d:new Date().toISOString(),cm:v});save();render();ghMark();return toast('Zapisano obwód w pasie')}
   if(t.id==='planbtn'){return loadPlan($('#planimp').value)}
   if(t.id==='planexp'){const p=PLANSRC[S.plan];return saveFile('plan-'+p.id+'.json',JSON.stringify(p,null,1),'application/json')}
-  if(t.dataset.plandel){if(!twoTap('pdel'+t.dataset.plandel,t,'Usunąć plan? Dotknij ponownie'))return;armed=null;delete S.userPlans[t.dataset.plandel];(S.deleted=S.deleted||{})['p:'+t.dataset.plandel]=Date.now();installAll();save();render();return toast('Plan usunięty. Historia zostaje.')}
+  if(t.dataset.plandel){if(!twoTap('pdel'+t.dataset.plandel,t,'Usunąć plan? Dotknij ponownie'))return;armed=null;delete S.userPlans[t.dataset.plandel];markDel('p:'+t.dataset.plandel);installAll();save();render();ghMark();return toast('Plan usunięty. Historia zostaje.')}
   if(t.id==='bwsave'){const v=num($('#bwin').value);if(!v||v<30||v>250)return toast('Wpisz masę ciała w kg');S.bw.push({d:new Date().toISOString(),kg:v});save();render();ghMark();return toast('Zapisano masę ciała')}
   if(t.dataset.noteopen){noteOpen=t.dataset.noteopen;return render()}
   if(t.dataset.tag){const i=t.dataset.tag.lastIndexOf('|'),k=t.dataset.tag.slice(0,i),id=t.dataset.tag.slice(i+1),n=notes();
     n[k]=n[k]||{tags:[],txt:''};const tg=n[k].tags;n[k].tags=tg.includes(id)?tg.filter(x=>x!==id):[...tg,id];save();return render()}
+  if(t.dataset.notepain){const i=t.dataset.notepain.lastIndexOf('|'),k=t.dataset.notepain.slice(0,i),y=t.dataset.notepain.slice(i+1)==='1',n=notes()[k];if(n){n.pain=y;if(y&&!n.tags.includes('bol'))n.tags=[...n.tags,'bol']}save();return render()}
   if(t.dataset.noteclear){delete notes()[t.dataset.noteclear];noteOpen=null;save();return render()}
   if(t.dataset.addpart){const i=t.dataset.addpart.lastIndexOf('|'),ei=t.dataset.addpart.slice(0,i),si=+t.dataset.addpart.slice(i+1),d=draft();
     const r=((d[ei]=d[ei]||[])[si]=d[ei][si]||{});(r.parts=r.parts||[]).push({});save();render();
@@ -4187,7 +4226,7 @@ $('#view').addEventListener('click',async e=>{
     const k=pkey(); S.extras[k]=(S.extras[k]||[]).filter(x=>x.name!==t.dataset.rmx);
     delete draft()['x:'+t.dataset.rmx]; save(); render(); return toast('Usunięto z treningu');
   }
-  if(t.dataset.del!=null){ if(!twoTap('del'+t.dataset.del,t,'Na pewno? Dotknij ponownie'))return; armed=null; const [gone]=S.sessions.splice(+t.dataset.del,1); if(gone)(S.deleted=S.deleted||{})[gone.date]=Date.now(); save(); render(); ghMark(); return toast('Trening usunięty') }
+  if(t.dataset.del!=null){ if(!twoTap('del'+t.dataset.del,t,'Na pewno? Dotknij ponownie'))return; armed=null; const [gone]=S.sessions.splice(+t.dataset.del,1); if(gone)markDel(gone.date); save(); render(); ghMark(); return toast('Trening usunięty') }
   if(t.id==='showexp'){const a=$('#exptxt');a.hidden=false;a.value=JSON.stringify((()=>{const o={app:'dziennik-silowy-2',v:3};KEEP.forEach(k=>o[k]=S[k]);return o})());a.focus();a.select();
     let ok=false;try{ok=document.execCommand('copy')}catch(e){}
     if(!ok&&navigator.clipboard){try{await navigator.clipboard.writeText(a.value);ok=true}catch(e){}}
@@ -4215,32 +4254,57 @@ function importAny(txt,confirmed){
   toast('Nie rozpoznano pliku. Wczytaj kopię zapasową albo plik planu z aplikacji.');
 }
 // teksty z pliku, linku i kopii trafiają do HTML: usuwamy znaki, z których można złożyć znacznik. Pola pisane przez użytkownika są zabezpieczane przy wyświetlaniu.
-const RAWTXT=new Set(['txt','note','profile','cues']);
+const RAWTXT=new Set(['txt','note','profile']);
 function clean(v,k){
   if(typeof v==='string')return RAWTXT.has(k)?v:v.replace(/</g,'‹').replace(/>/g,'›').replace(/"/g,'”');
-  if(Array.isArray(v))return v.map(x=>clean(x,k));
-  if(v&&typeof v==='object'){const o={};Object.keys(v).forEach(q=>{if(q!=='__proto__')o[clean(q)]=clean(v[q],RAWTXT.has(k)?k:q)});return o}
+  if(Array.isArray(v))return v.map(x=>clean(x));
+  // surowe zostają tylko same pola tekstowe (oraz wartości wskazówek), a nie wszystko, co leży pod nimi
+  if(v&&typeof v==='object'){const o={};Object.keys(v).forEach(q=>{if(q!=='__proto__')o[clean(q)]=k==='cues'&&typeof v[q]==='string'?v[q]:clean(v[q],q)});return o}
   return v}
+// trening z pliku, linku albo chmury: poprawiony zapis albo null, gdy brakuje podstaw
+function fixSession(x){
+  const isO=v=>v&&typeof v==='object'&&!Array.isArray(v), nn=v=>v==null||v===''?null:num(v);
+  if(!isO(x)||typeof x.date!=='string'||isNaN(Date.parse(x.date))||!Array.isArray(x.ex)||typeof x.plan!=='string')return null;
+  if(!x.ex.every(e=>isO(e)&&typeof e.name==='string'&&e.name&&Array.isArray(e.sets)&&e.sets.every(isO)))return null;
+  const set=z=>{const o=Object.assign({},z,{w:nn(z.w),r:nn(z.r)});if(z.rir!=null)o.rir=nn(z.rir)??undefined;if(z.parts!=null)o.parts=Array.isArray(z.parts)?z.parts.filter(isO).map(p=>({w:nn(p.w),r:nn(p.r)})):undefined;return o};
+  const ids=TAGS.map(t=>t[0]);
+  return Object.assign({},x,{week:nn(x.week)||1,day:nn(x.day)||0,label:String(x.label||''),ex:x.ex.map(e=>{const o=Object.assign({},e,{sets:e.sets.map(set)});
+    if(e.note!=null){if(isO(e.note)){o.note={tags:(Array.isArray(e.note.tags)?e.note.tags:[]).filter(t=>ids.includes(t)),txt:String(e.note.txt||'')};if(typeof e.note.pain==='boolean')o.note.pain=e.note.pain}else delete o.note}return o})});
+}
+// ---------- usunięcia ----------
+// Znacznik usunięcia i znacznik przywrócenia mają datę; wygrywa późniejszy. Dzięki temu usunięcie przechodzi na drugi telefon, a ręczne przywrócenie nie znika.
+// Klucze: data treningu, 'c:'+data kardio, 'p:'+id planu.
+const isDel=k=>((S.deleted||{})[k]||0)>((S.restored||{})[k]||0);
+const markDel=k=>{(S.deleted=S.deleted||{})[k]=Math.max(Date.now(),((S.restored||{})[k]||0)+1)};
+const markBack=k=>{if((S.deleted||{})[k])(S.restored=S.restored||{})[k]=Math.max(Date.now(),S.deleted[k]+1)};
+function mergeDel(o){let ch=false;
+  ['deleted','restored'].forEach(f=>{const A=S[f]=S[f]||{};Object.entries(o&&o[f]&&typeof o[f]==='object'?o[f]:{}).forEach(([k,t])=>{if(Number.isFinite(t)&&t>(A[k]||0)){A[k]=t;ch=true}})});
+  const n=S.sessions.length+(S.cardio||[]).length;S.sessions=S.sessions.filter(x=>!isDel(x.date));S.cardio=(S.cardio||[]).filter(x=>!isDel('c:'+x.d));
+  Object.keys(S.userPlans||{}).forEach(id=>{if(isDel('p:'+id)&&id!==S.plan&&!S.sessions.some(s=>s.plan===id)){delete S.userPlans[id];ch=true}});
+  return ch||n!==S.sessions.length+S.cardio.length}
 // auto: scalanie w tle albo ze starej aplikacji; pomija to, co tu usunąłeś. Ręczne wczytanie kopii przywraca też usunięte.
 function importData(o,auto){
     o=clean(o);
-    const wasEmpty=!S.sessions.length, del=S.deleted=S.deleted||{}, gone=k=>auto&&del[k];
+    if(auto)mergeDel(o);
+    const wasEmpty=!S.sessions.length, gone=k=>auto&&isDel(k);let bad=0;
     const have=new Set(S.sessions.map(x=>x.date)); let added=0;
-    o.sessions.forEach(x=>{if(x&&x.date&&Array.isArray(x.ex)&&!have.has(x.date)&&!gone(x.date)){S.sessions.push(x);delete del[x.date];added++}});
+    o.sessions.forEach(x0=>{const x=fixSession(x0);if(!x){bad++;return}if(!have.has(x.date)&&!gone(x.date)){S.sessions.push(x);have.add(x.date);markBack(x.date);added++}});
     if(wasEmpty)['bar','plates','syl','acts'].forEach(k=>{if(o[k]!==undefined)S[k]=o[k]});
     S.sessions.sort((a,b)=>Date.parse(a.date)-Date.parse(b.date));
     if(Array.isArray(o.bw)){const hb=new Set(S.bw.map(x=>x.d));o.bw.forEach(x=>{if(!hb.has(x.d))S.bw.push(x)});S.bw.sort((a,b)=>Date.parse(a.d)-Date.parse(b.d))}
-    ['weak','extras','swaps','sylOff','shortRest','cycles','userPlans','cues'].forEach(k=>{if(o[k]&&typeof o[k]==='object'){S[k]=S[k]||{};Object.keys(o[k]).forEach(x=>{if(S[k][x]===undefined&&!(k==='userPlans'&&gone('p:'+x)))S[k][x]=o[k][x]})}});
-    ['cardio','waist'].forEach(k=>{if(Array.isArray(o[k])){S[k]=S[k]||[];const h=new Set(S[k].map(x=>x.d));o[k].forEach(x=>{if(x&&x.d&&!h.has(x.d)&&!(k==='cardio'&&gone('c:'+x.d)))S[k].push(x)});S[k].sort((a,b)=>Date.parse(a.d)-Date.parse(b.d))}});
+    ['weak','extras','swaps','sylOff','shortRest','cycles','userPlans','cues'].forEach(k=>{if(o[k]&&typeof o[k]==='object'){S[k]=S[k]||{};Object.keys(o[k]).forEach(x=>{if(S[k][x]===undefined&&!(k==='userPlans'&&gone('p:'+x))){S[k][x]=o[k][x];if(k==='userPlans')markBack('p:'+x)}})}});
+    ['cardio','waist'].forEach(k=>{if(Array.isArray(o[k])){S[k]=S[k]||[];const h=new Set(S[k].map(x=>x.d));o[k].forEach(x=>{if(x&&x.d&&!h.has(x.d)&&!(k==='cardio'&&gone('c:'+x.d))){S[k].push(x);if(k==='cardio')markBack('c:'+x.d)}});S[k].sort((a,b)=>Date.parse(a.d)-Date.parse(b.d))}});
     if(o.goal&&GOALS[o.goal])S.goal=o.goal;
     if(Array.isArray(o.macros)&&!(S.macros||[]).length)S.macros=o.macros;
     if(o.profile&&!S.profile)S.profile=o.profile;
     if(wasEmpty&&o.plan){if(PLANS[o.plan]||(o.userPlans&&o.userPlans[o.plan]))Object.assign(S,{plan:o.plan,week:o.week||1,day:o.day||0});else S.wantPos={plan:o.plan,week:o.week||1,day:o.day||0}}
     S.migs=[...new Set([...(S.migs||[]),...(o.migs||[])])];
     installAll(); migrate();
-    save(); render(); ghMark(); toast(added?'Dodano treningów: '+added:'Wszystkie treningi z kopii już są w historii');
+    save(); render(); ghMark(); toast((added?'Dodano treningów: '+added:'Wszystkie treningi z kopii już są w historii')+(bad?`. Pominięto uszkodzone: ${bad}`:''));
 }
 $('#view').addEventListener('change',e=>{
+  // po skończeniu pisania uwagi: jeśli może chodzić o ból, pokaż pytanie
+  {const ta=e.target.closest&&e.target.closest('textarea[data-note]');if(ta){if(painText(ta.value))setTimeout(render,250);return}}
   if(e.target.id==='planfile'&&e.target.files[0]){const rd=new FileReader(),inp=e.target;rd.onload=()=>{importAny(rd.result);inp.value=''};rd.onerror=()=>toast('Nie udało się odczytać pliku');rd.readAsText(e.target.files[0]);return}
   if(e.target.id!=='impfile'||!e.target.files[0])return;
   const f=e.target.files[0], rd=new FileReader();
@@ -4300,7 +4364,7 @@ function loadPlan(txt,auto){
   for(const p of list){const v=validatePlan(p);if(v.err)return toast((p&&p.name?p.name+': ':'')+v.err);warn.push(...v.warn);conf+=v.conf.length;seqN+=v.seq.length}
   S.userPlans=S.userPlans||{};
   const isNew=list.some(p=>!S.userPlans[p.id]);
-  list.forEach(p=>{S.userPlans[p.id]=p;if(S.deleted)delete S.deleted['p:'+p.id]});
+  list.forEach(p=>{S.userPlans[p.id]=p;markBack('p:'+p.id)});
   // activate: jednorazowy znacznik; ten sam znacznik nie przestawia planu drugi raz (np. po poprawce pliku w trakcie bloku)
   if(o.pos&&o.activate&&!(S.acts||[]).includes(o.activate)){S.wantPos=o.pos;S.acts=[...(S.acts||[]),o.activate]}
   if(o.type==='dziennik-pakiet'&&o.profile&&!S.profile)S.profile=o.profile;
@@ -4361,16 +4425,23 @@ const calGap=(wd,i,j)=>{const f=((wd[j]-wd[i])%7+7)%7;return f===0?7:Math.min(f,
 // czego nie proponować: ćwiczenia zamienione na stałe na inne z tego samego wzorca, z bólem, z bólem w profilu
 // (zamiana na inny wzorzec, np. uginania nóg na skłon, znaczy „nie dubluj”, a nie „nie lubię”)
 function genPrefs(){
-  const out={},liked={};
+  const out={},liked={},moved={};
   Object.entries(S.swaps||{}).forEach(([k,m])=>{const [p,d]=k.split('-'),D=PLANS[p]&&PLANS[p].days[+d];
-    Object.entries(m||{}).forEach(([i,w])=>{if(!w||w.once)return;const o=D&&D.ex[+i];liked[w.name]=Math.max(liked[w.name]||0,w.since||1);
+    Object.entries(m||{}).forEach(([i,w])=>{if(!w||w.once)return;const o=D&&D.ex[+i];liked[w.name]=Math.max(liked[w.name]||0,w.since||1);if(o&&patOf(w.name)&&patOf(o[0])!==patOf(w.name)&&Date.now()-(w.since||0)<26*7*864e5)moved[o[0]]=1;
       if(o&&o[0]!==w.name&&(!patOf(w.name)||patOf(o[0])===patOf(w.name))&&(!out[o[0]]||out[o[0]].t<(w.since||1)))out[o[0]]={t:w.since||1,why:`zamieniłeś je na ${w.name}`}})});
   Object.keys(out).forEach(n=>{if(liked[n]>out[n].t)delete out[n]});
-  S.sessions.forEach(s=>s.ex.forEach(e=>{if(e.note&&(e.note.tags||[]).includes('bol'))out[e.name]={t:Date.parse(s.date),why:'oznaczyłeś przy nim ból'}}));
+  // ból (znacznik albo uwaga): ćwiczenie pomocnicze odpoczywa 8 tygodni od ostatniego zgłoszenia, a po 2 zgłoszeniach w pół roku pół roku.
+  // Boje nie są zamieniane po cichu: trafiają do ask, a decyzję podejmujesz w podglądzie bloku.
+  const pain={},ask={},WK=7*864e5,now=Date.now();
+  S.sessions.forEach(s=>s.ex.forEach(e=>{const t=Date.parse(s.date);if(isPain(e)&&now-t<=26*WK)(pain[e.name]=pain[e.name]||[]).push(t)}));
+  Object.entries(pain).forEach(([n,ts])=>{const t=Math.max(...ts),c=ts.length;if(now-t>8*WK&&c<2)return;
+    const why=c>1?`${c} razy zgłosiłeś przy nim ból (ostatnio ${fdate(t)})`:`zgłosiłeś przy nim ból (${fdate(t)})`;
+    if(MAIN_N.includes(n))ask[n]={t,n:c,why};else out[n]={t,why}});
   String(S.profile||'').toLowerCase().split(/[.;\n]/).filter(x=>/b[óo]l|kontuzj|uraz/.test(x)).forEach(x=>Object.keys(G).forEach(n=>{
     const st=n.toLowerCase().slice(0,Math.max(6,n.length-2));if(x.includes(st)&&!out[n])out[n]={t:0,why:'w profilu jest przy nim ból'}}));
   const r={};Object.entries(out).forEach(([n,o])=>r[n]=o.why);
-  return {out:r,liked};
+  // zdjęte przez ciebie w ostatnim pół roku na rzecz innego wzorca: nie są zakazane, ale idą na koniec listy zamienników
+  return {out:r,liked,ask,moved};
 }
 // historia ćwiczenia: najlepsza seria (szac. 1RM) albo średnio powtórzeń/sekund na serię; bez lżejszych tygodni i gorszych dni
 // stalled: co najmniej 3 treningi i ok. 2 tygodnie w tym samym zakresie bez poprawy ciężaru ani powtórzeń
@@ -4381,10 +4452,11 @@ function exHist(n,cur){
     const ws=e.sets.filter(x=>!x.top&&x.r);if(!ws.length)return;const kg=ws.some(x=>x.w), max=!kg&&isMaxEx(s,e), la=ws.filter(x=>x.rir!=null).pop();
     const v=kg?Math.max(...ws.filter(x=>x.w).map(x=>e1rm(x.w,Math.min(x.r,20)))):ws.reduce((a,x)=>a+x.r,0)/ws.length;
     pts.push({t:Date.parse(s.date),v,kg,plan:s.plan,reps:max?null:repsThen(s,e)||Math.min(...ws.map(x=>x.r)),minR:Math.min(...ws.map(x=>x.r)),
-      work:ws.reduce((a,x)=>a+x.r*(kg?x.w||0:1),0)/ws.length,top:Math.max(0,...ws.map(x=>x.w||0)),cut:ws.some(x=>x.parts&&x.parts.length),rir:la?la.rir:null,
+      work:ws.reduce((a,x)=>a+x.r*(kg?x.w||0:1),0)/ws.length,vr:kg?Math.max(...ws.filter(x=>x.w).map(x=>e1rm(x.w,Math.min(x.r,20)+Math.min(3,x.rir??0)))):v,top:Math.max(0,...ws.map(x=>x.w||0)),cut:ws.some(x=>x.parts&&x.parts.length),rir:la?la.rir:null,
       steps:kg?ws.slice(1).map((x,i)=>x.w&&ws[i].w?Math.round((x.w-ws[i].w)*100)/100:0):[]})});
   const last=pts[pts.length-1]||null, same=last?pts.filter(p=>p.reps===last.reps&&p.kg===last.kg):[];
-  const better=(a,b)=>b.v>a.v*1.01||b.v>=a.v*.99&&b.work>a.work*1.015;
+  // ten sam wynik z większym zapasem to też postęp (porównujemy, gdy zapas jest wpisany w obu treningach)
+  const better=(a,b)=>b.v>a.v*1.01||a.rir!=null&&b.rir!=null&&b.vr>a.vr*1.01||b.v>=a.v*.99&&b.work>a.work*1.015;
   const bi=last?same.reduce((k,p,i)=>last.t-p.t>=13*864e5?i:k,-1):-1, win=bi<0?[]:same.slice(bi);
   const stalled=win.length>=3&&!win.slice(1).some(p=>better(win[0],p)), weeks=win.length?Math.round((last.t-win[0].t)/(7*864e5)):0;
   const idle=stalled&&win.every(p=>p.top===win[0].top&&!p.cut&&(p.reps==null||p.minR>=p.reps)&&p.rir!==0);
@@ -4393,6 +4465,9 @@ function exHist(n,cur){
 }
 // ćwiczenie „na max” w planie tamtego treningu: liczba powtórzeń się zmienia, więc nie dzieli historii na osobne zakresy
 function isMaxEx(s,e){const D=PLANS[s.plan]&&PLANS[s.plan].days[s.day];const x=D&&D.ex.find(q=>q[0]===e.name||q[0]===e.from)||((SYL[s.plan]||[])[s.day]||[]).find(q=>q[0]===e.name);return x?x[2]==='max':BWX.includes(e.name)}
+// łagodniejsze warianty bojów, gdy po zgłoszonym bólu wybierzesz zamianę (żadnego trudniejszego, np. z deficytu)
+const PAINALT={'Przysiad':['Przysiad goblet','Hack squat','Wypychanie nóg na suwnicy'],'Martwy ciąg klasyczny':['Martwy ciąg z bloków','Martwy ciąg z trap bar'],'Martwy ciąg sumo':['Martwy ciąg z bloków','Martwy ciąg z trap bar'],'Martwy ciąg z trap bar':['Martwy ciąg z bloków'],
+  'Wyciskanie touch and go':['Wyciskanie hantli chwytem neutralnym','Floor press','Wyciskanie hantli'],'Wyciskanie leżąc (WLZ)':['Wyciskanie hantli chwytem neutralnym','Floor press','Wyciskanie hantli']};
 const PHASE={acc:'Akumulacja',int:'Siła',real:'Szczyt i test'};
 // ---------- cykl kilku bloków ----------
 // Cykl to 3 bloki po 4 tygodnie (ok. 12 tygodni, tyle co przegląd z Claude): akumulacja → siła → szczyt z tygodniem testu.
@@ -4403,15 +4478,15 @@ const macroOf=id=>(S.macros||[]).find(m=>m.plans.includes(id))||null;
 // najlepsze szacowane 1RM z serii do 12 powt. (bez lżejszych tygodni, testu i gorszych dni), w przedziale dat
 function bestE1(name,from=0,to=Infinity,plans){let b=0;S.sessions.forEach(s=>{const t=Date.parse(s.date);if(t<from||t>to||plans&&!plans.includes(s.plan))return;const e=s.ex.find(x=>x.name===name);
   if(!e||badDay(e)||wasLight(s,e))return;e.sets.forEach(x=>{if(x.w&&x.r&&x.r<=12)b=Math.max(b,e1rm(x.w,x.r))})});return b}
-// wynik testu w cyklu: najlepsza seria do 5 powtórzeń z tygodnia testu
+// wynik testu w cyklu: ciężka trójka razem z zapasem (trójka z zapasem 2 to tyle co 5 powtórzeń do upadku). Bez wpisanego zapasu liczymy 1, dolną granicę z instrukcji
 function testE1(m,name){let b=0;S.sessions.forEach(s=>{if(!m.plans.includes(s.plan)||!isTest(s.plan,s.week))return;const e=s.ex.find(x=>x.name===name);
-  if(!e||badDay(e))return;e.sets.forEach(x=>{if(x.w&&x.r&&x.r<=5)b=Math.max(b,e1rm(x.w,x.r))})});return b}
+  if(!e||badDay(e))return;e.sets.forEach((x,i)=>{if(x.w&&x.r&&x.r<=5)b=Math.max(b,x.top||i===0?e1rir(x,1):e1rm(x.w,x.r))})});return b}
 const macroLifts=p=>[...new Set(p.days.flatMap(d=>d.ex.filter(x=>MAIN_N.includes(x[0])).map(x=>x[0])))];
 // cel nowego cyklu: ok. +3%, a gdy jest poprzedni cykl, tempo z niego (80% osiągniętego przyrostu, od 2 do 6%)
 function macroGoals(p){const o={},from=Date.now()-28*864e5,prev=(S.macros||[]).filter(m=>m.plans.length).slice(-1)[0];
   macroLifts(p).forEach(n=>{const b=bestE1(n,from)||bestE1(n);if(!b)return;const base=Math.round(b*2)/2;
     let pct=.03,why='';const g0=prev&&prev.goals&&prev.goals[n];
-    if(g0&&g0.base){const r=macroRows(prev).find(x=>x.n===n),res=r&&(r.test||r.now);if(res){const gain=(res-g0.base)/g0.base;pct=Math.max(.02,Math.min(.06,gain*.8));why=`w cyklu ${prev.n} przyrost ${fmt(Math.round(gain*1000)/10)}%`}}
+    if(g0&&g0.base){const r=macroRows(prev).find(x=>x.n===n),res=r&&Math.max(r.test||0,r.now||0);if(res){const gain=(res-g0.base)/g0.base;pct=Math.max(.02,Math.min(.06,gain*.8));why=`w cyklu ${prev.n} przyrost ${fmt(Math.round(gain*1000)/10)}%`}}
     o[n]={base,goal:Math.max(Math.ceil(base*(1+pct)/2.5)*2.5,Math.ceil((base+2.5)/2.5)*2.5),pct:Math.round(pct*1000)/10,why}});return o}
 // cel osiągnięty przed testem: po 2 treningach z wynikiem na poziomie celu (albo 1 treningu wyraźnie, o 2%, powyżej) cel rośnie.
 // Nowy cel: najlepszy wynik + ok. 3% w proporcji do tygodni, które zostały do końca cyklu (co najmniej +2,5 kg). Ćwiczenia i ciężary na treningu się nie zmieniają.
@@ -4482,10 +4557,15 @@ function genPlan(opt={}){
   const cands=(it,i,pat)=>{const p=pat||patOf(it.n),bw=x=>isBW(x)&&!(hist(x).last&&hist(x).last.minR>=8)?1:0;return [...new Set([...(pat?[]:ALT[it.n]||[]),...(MX[p]||[])])]
     .filter(c=>c!==it.n&&G[c]&&!MAIN_N.includes(c)&&!pref.out[c]&&!has(c)&&!clashOn(c,i,it)&&(!hist(c).stalled||hist(c).idle)
       &&!(p==='ham'&&(c==='Uginanie podudzi'||isBW(c)&&!hist(c).last)))
-    .sort((a,b)=>(pref.liked[b]?1:0)-(pref.liked[a]?1:0)||(ISO_ROT.includes(p)?(MX[p]||[]).indexOf(a)-(MX[p]||[]).indexOf(b):(it.n?(eqOf(a)!==eqOf(it.n))-(eqOf(b)!==eqOf(it.n)):bw(a)-bw(b))||hist(a).lastT-hist(b).lastT))};
+    .sort((a,b)=>(pref.moved[a]?1:0)-(pref.moved[b]?1:0)||(pref.liked[b]?1:0)-(pref.liked[a]?1:0)||(ISO_ROT.includes(p)?(MX[p]||[]).indexOf(a)-(MX[p]||[]).indexOf(b):(it.n?(eqOf(a)!==eqOf(it.n))-(eqOf(b)!==eqOf(it.n)):bw(a)-bw(b))||hist(a).lastT-hist(b).lastT))};
   // 2. wykluczone i bez postępu
   const idleSaid=new Set();
+  const painSw=opt.pain||{};
   all().forEach(({it,i})=>{const r=gRole(it);
+    if(pref.ask[it.n]){const o=it.n,c=painSw[o]==='swap'&&(PAINALT[o]||[]).find(x=>G[x]&&!has(x)&&!pref.out[x]&&!pref.ask[x]);
+      if(c){say(i,`${o} → ${c}: ${pref.ask[o].why}. Twoja decyzja, lżejszy wariant na ten blok.`);it.n=c;it.fresh=1}
+      else say(i,`${o}: zostaje, choć ${pref.ask[o].why}. Zdecyduj poniżej.`);
+      return}
     if(pref.out[it.n]){const c=cands(it,i)[0];if(c){say(i,`${it.n} → ${c}: ${pref.out[it.n]}.`);it.n=c}else{drop(it,i);say(i,`${it.n}: usunięte, bo ${pref.out[it.n]}.`)}return}
     if(r==='main'||r==='cond')return;
     const h=hist(it.n);
@@ -4582,12 +4662,16 @@ function genPlan(opt={}){
     while((v[m]||0)>10&&guard--){const c=all().filter(({it})=>musOf(it.n)[m]===1&&gRole(it)!=='main'&&it.sets>3).sort((a,b)=>b.it.sets-a.it.sets)[0];if(!c)break;
       c.it.sets--;sayS(c.i,c.it,`${MG[m].toLowerCase()} mają dużo pracy z innych ćwiczeń`);v=vol()}});
   // 8. czas: jeśli dzień nadal jest za długi, usuń najmniej ważne ćwiczenie, ale tylko gdy jego partie zostają powyżej minimum
+  const lost=[];
   W.forEach((d,i)=>{tighten(i,0,true);let guard=10;
-    while(dayT(i)>cap&&guard--){const r=dropOnce(i,false,false);if(!r)break;
+    while(dayT(i)>cap&&guard--){const r=dropOnce(i,false,false);if(!r)break;lost.push(r);
       say(i,`${r.n}: usunięte, żeby trening zmieścił się w ok. 1 h 50 min (${direct(r).map(m=>MG[m].toLowerCase()).join(', ')||'ta partia'} mają dość pracy w innych ćwiczeniach).`);tighten(i,0,true)}
     // twardy limit 2 h: wtedy schodzi też jedyne ćwiczenie danego wzorca, ale nie boje i nie partie priorytetowe poniżej celu
     guard=6;while(dayT(i)>7200&&guard--)if(!trimOnce(i,true,2))break;
-    guard=6;while(dayT(i)>7200&&guard--){const r=dropOnce(i,true,true);if(!r)break;say(i,`${r.n}: usunięte, bo bez tego trening przekraczał 2 h.`);tighten(i,0,true)}});
+    guard=6;while(dayT(i)>7200&&guard--){const r=dropOnce(i,true,true);if(!r)break;lost.push(r);say(i,`${r.n}: usunięte, bo bez tego trening przekraczał 2 h.`);tighten(i,0,true)}});
+  // usunięte ćwiczenie na brzuch, które rośnie, wchodzi na inny dzień w miejsce takiego, które nie rośnie albo rośnie wolniej (bez dokładania czasu ponad 2 h)
+  lost.filter(r=>gRole(r)==='core'&&hist(r.n).prog>.02&&!has(r.n)).forEach(r=>{const o=all().find(o=>patOf(o.it.n)===patOf(r.n)&&!(hist(o.it.n).prog>=hist(r.n).prog)&&!clashOn(r.n,o.i,o.it));if(!o)return;
+    const old=o.it.n;o.it.n=r.n;if(dayT(o.i)>7200){o.it.n=old;return}say(o.i,`${old} → ${r.n}: w innym dniu brakło na nie czasu, a robisz w nim postępy.`)});
   // 8b. oddanie serii, na które po cięciach znowu jest czas: najpierw ćwiczenia zbite do 2 serii i partie poniżej minimum (dzień do 2 h),
   // potem partie priorytetowe (dzień do ok. 1 h 55 min)
   {const add=(o,lim,why)=>{o.it.sets++;if(dayT(o.i)<=lim){const b=o.it.s0;if(o.it.sets!==b)sayS(o.i,o.it,why);return true}o.it.sets--;return false};
@@ -4647,6 +4731,7 @@ function evalPlan(p,c={}){
     Object.values(gs).forEach(q=>{if(q.length!==2)return;const [a,b]=q;
       if(regOf(a.n).some(r=>regOf(b.n).includes(r)))add('err',`${dn(i)}: superseria ${a.n} + ${b.n} męczy tę samą okolicę.`);
       else if(q.some(x=>!['iso','core','cond'].includes(gRole(x))))add('warn',`${dn(i)}: ćwiczenie złożone w superserii (${a.n} + ${b.n}).`)})});
+  all.forEach(it=>{if((pref.ask||{})[it.n])add('warn',`${it.n}: ${pref.ask[it.n].why}. Zdecyduj, czy zostaje.`)});
   all.forEach(it=>{if(pref.out[it.n])add('err',`${it.n}: wraca, choć ${pref.out[it.n]}.`)});
   const back=D.map(d=>d.filter(it=>['dead','hinge'].includes(patOf(it.n))));
   for(let i=0;i<D.length;i++)for(let j=i+1;j<D.length;j++){if(!back[i].length||!back[j].length)continue;const gp=calGap(cal.wd,i,j),L=[...back[i],...back[j]].map(x=>x.n).join(' + ');
@@ -4684,8 +4769,8 @@ function evalPlan(p,c={}){
 }
 
 // ---------- podgląd ułożonego bloku ----------
-let GENV=null;
-function genOpen(){try{GENV=genPlan()}catch(e){GENV=null;console.error(e)}if(!GENV)return toast('Nie udało się ułożyć planu z tego bloku');render();window.scrollTo(0,0)}
+let GENV=null,GPAIN={};
+function genOpen(keep){if(keep!==true)GPAIN={};try{GENV=genPlan({pain:GPAIN})}catch(e){GENV=null;console.error(e)}if(!GENV)return toast('Nie udało się ułożyć planu z tego bloku');render();window.scrollTo(0,0)}
 const rirTxt=r=>Array.isArray(r)?'RIR '+r.map(fmt).join('/'):r!=null&&r!==''?'RIR '+fmt(r):'';
 const genNext=()=>Object.values(S.userPlans||{}).find(p=>p.gen&&p.gen.from===S.plan&&PLANS[p.id]&&p.id!==S.plan);
 // koniec bloku: ostatni tydzień albo właśnie zakończony ostatni trening (aplikacja przeszła już na tydzień 1 kolejnego cyklu)
@@ -4717,6 +4802,8 @@ function viewGen(){
     h+=`<div class="card"><h3>${esc((p.dayPrefix||'')+d.name)} <span class="meta">${cal?WD[cal[i]]+', ':''}ok. ${fdur(Math.round(ev.est[i]/300)*300)}</span></h3><ol class="genl">`+
       d.ex.map(x=>{const q=pair(x[0],x[6]);return `<li><b>${esc(x[0])}</b> ${x[1]}×${x[2]}${[x[3],rirTxt(x[4])].filter(Boolean).map(v=>', '+v).join('')}${q?`<br><span class="tagline">superseria z: ${esc(q)}</span>`:''}</li>`}).join('')+
       (X[i]||[]).map(x=>{const q=pair(x[0],x[4]);return `<li><b>${esc(x[0])}</b> ${x[1]}×${x[2]==='max'?esc(x[6]||'max'):(x[3]!=null?x[3]+'–':'')+x[2]} <span class="meta">${esc(g.sec.toLowerCase())}</span>${q?`<br><span class="tagline">superseria z: ${esc(q)}</span>`:''}</li>`}).join('')+'</ol></div>'});
+  {const ask=genPrefs().ask,L=Object.keys(ask).filter(n=>GPAIN[n]||p.days.some(d=>d.ex.some(x=>x[0]===n)));
+   if(L.length)h+=`<div class="card"><h3>Ból przy boju</h3><p class="meta">Aplikacja nie ocenia przyczyny. Jeśli ból wraca, skonsultuj go z lekarzem lub fizjoterapeutą.</p>${L.map(n=>`<p><b>${esc(n)}</b>: ${esc(ask[n].why)}.</p><div class="row"><button class="chip" data-genpain="${esc(n)}|keep" aria-pressed="${GPAIN[n]!=='swap'}">Zostaw</button><button class="chip" data-genpain="${esc(n)}|swap" aria-pressed="${GPAIN[n]==='swap'}">Zamień na lżejszy wariant</button></div>`).join('')}</div>`}
   const why=p.gen.why||[];
   if(why.length)h+=`<div class="card"><h3>Co się zmienia i dlaczego</h3>${why.map(w=>`<p><b>${esc((p.dayPrefix||'')+p.days[w.d].name)}:</b> ${esc(w.t)}</p>`).join('')}</div>`;
   const [lo,hi]=g.vol, rows=Object.keys(MG).filter(m=>ev.vol[m]).map(m=>{const x=Math.round(ev.vol[m]*2)/2,pr=g.prio.includes(m),st=x>hi?'dużo':pr&&x<lo?'mało':x<LOV(m)?'mało':'';

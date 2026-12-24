@@ -15,27 +15,28 @@ async function ghPut(path,text,msg){
   const r=await ghApi('/contents/'+path,{method:'PUT',body:JSON.stringify({message:msg,content:b64e(text),sha})});
   if(!r.ok)throw new Error(ghErr(r.status));
 }
-let ghT=null,ghBusy=false;
+let ghT=null,ghBusy=false,ghRev=0,ghAgain=false;
 // zaznacza zmianę i wysyła kopię po chwili (kilka szybkich zmian = jedna kopia)
-function ghMark(delay=4000){const c=ghCfg();if(!c.token||!c.repo)return;ghSet({dirty:1});clearTimeout(ghT);ghT=setTimeout(()=>ghSync(),delay)}
+function ghMark(delay=4000){const c=ghCfg();if(!c.token||!c.repo)return;ghRev++;ghSet({dirty:1});clearTimeout(ghT);ghT=setTimeout(()=>ghSync(),delay)}
 async function ghSync(manual){
   const c=ghCfg(); if(!c.token||!c.repo){if(manual)toast('Najpierw połącz repozytorium');return}
   if(!navigator.onLine){ghSet({dirty:1});if(manual)toast('Brak internetu. Kopia wyśle się, gdy wróci połączenie.');return}
-  if(ghBusy)return; ghBusy=true;
+  if(ghBusy){ghAgain=true;return} ghBusy=true;const rev=ghRev;
   try{
     // najpierw sprawdzenie, czy na GitHubie nie ma treningów, których brakuje w tym telefonie (np. z innego urządzenia): wtedy scalamy, nie nadpisujemy
     const g=await ghApi('/contents/'+GHF.data,{headers:{Accept:'application/vnd.github.raw+json'}});
     if(g.ok){let rem=null;try{rem=JSON.parse(await g.text())}catch(e){}
-      if(rem&&Array.isArray(rem.sessions)){const have=new Set(S.sessions.map(x=>x.date));
-        if(rem.sessions.some(x=>x&&x.date&&!have.has(x.date)&&!(S.deleted||{})[x.date])){ghBusy=false;importData(rem,true);return}}}
+      if(rem&&Array.isArray(rem.sessions)){if(mergeDel(rem)){save();render()}
+        const have=new Set(S.sessions.map(x=>x.date)),news=(k,p)=>Array.isArray(rem[k])&&rem[k].some(x=>x&&x.d&&!(S[k]||[]).some(y=>y.d===x.d)&&!(p&&isDel(p+x.d)));
+        if(rem.sessions.some(x=>x&&!have.has(x.date)&&!isDel(x.date)&&fixSession(x))||news('cardio','c:')||news('bw')||news('waist')){ghBusy=false;importData(rem,true);return}}}
     else if(g.status!==404)throw new Error(ghErr(g.status));
     const o={app:'dziennik-silowy-2',v:3};KEEP.forEach(k=>o[k]=S[k]);
     const stamp=new Date().toLocaleString('pl-PL');
     await ghPut(GHF.data,JSON.stringify(o,null,1),'Kopia z telefonu '+stamp);
     await ghPut(GHF.md,mdExport(),'Eksport dla Claude '+stamp);
-    ghSet({dirty:0,last:Date.now(),err:''}); if(manual)toast('Kopia wysłana na GitHuba');
+    ghSet({dirty:ghRev===rev?0:1,last:Date.now(),err:''}); // zmiana w trakcie wysyłania: kopia nie jest jeszcze aktualna if(manual)toast('Kopia wysłana na GitHuba');
   }catch(e){const m=e&&e.message&&!/fetch|network/i.test(e.message)?e.message:'Brak połączenia z GitHubem. Spróbuję ponownie później.';ghSet({dirty:1,err:m});if(manual)toast(m)}
-  finally{ghBusy=false;if(S.tab==='kopia')render()}
+  finally{ghBusy=false;if((ghAgain||ghRev!==rev)&&!ghCfg().err){ghAgain=false;clearTimeout(ghT);ghT=setTimeout(()=>ghSync(),500)}if(S.tab==='kopia')render()}
 }
 // plany od Claude: plik plany.json w tym samym prywatnym repozytorium; wczytywany sam, gdy się zmieni
 async function ghPlans(manual){
