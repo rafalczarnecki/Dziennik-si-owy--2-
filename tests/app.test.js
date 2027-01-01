@@ -221,7 +221,7 @@ test('generator: następny blok bez błędów z przeglądu planów',async()=>{
   eq([ex('Przysiad').slice(1,4),ex('Wyciskanie touch and go').slice(1,4),ex('Martwy ciąg klasyczny').slice(1,4)],[[4,8,'rampa'],[4,8,'rampa'],[4,6,'rampa']],'boje: 8/8/6 powtórzeń, rampa');
   ok(!all.includes('Split squat')&&all.includes('Wejścia na skrzynię'),'zamieniony split squat nie wraca, zamiennik zostaje');
   ok(!all.includes('Front squat'),'ból z profilu');
-  ok(!all.includes('Powell raises'),'ćwiczenie bez postępu zamienione');
+  ok(all.includes('Powell raises')&&p.gen.why.some(w=>/Powell raises: zostaje\. Brak poprawy od 2 tygodni/.test(w.t)),'2 tygodnie bez poprawy to za mało na wymianę');
   const hams=all.filter(n=>T.patOf(n)==='ham'),hinge=[0,1,2].filter(i=>names(i).some(n=>T.patOf(n)==='hinge'));
   eq(hams.length,1,'jedno uginanie nóg');eq(hinge,[0],'skłon w środę, najdalej od martwego ciągu w sobotę');
   [0,1,2].forEach(i=>ok(names(i).filter(T.isFD).length<=1,'najwyżej jedno ciężkie wyciskanie na przednie barki: '+names(i).join(', ')));
@@ -233,8 +233,10 @@ test('generator: następny blok bez błędów z przeglądu planów',async()=>{
   ok(p.gen.why.some(w=>/Face pull/.test(w.t)&&/osobno/.test(w.t)),'powód: wznosy i face pull osobno');
   eq(A.errs,[]);
 });
+// ten sam blok 4 tygodnie wcześniej, z tymi samymi wynikami
+const twoBlocks=()=>{const s=gstate(),old=JSON.parse(JSON.stringify(s.sessions)).map(x=>({...x,plan:'blk0',date:iso(Date.parse(x.date)-28*day)}));s.sessions=[...old,...s.sessions];s.userPlans={...s.userPlans,blk0:{...GP,id:'blk0'}};return s};
 test('ocena planu: wykrywa błędy z przeglądu',async()=>{
-  const A=app(gstate());await wait(50);
+  const A=app(twoBlocks());await wait(50);
   const bad=JSON.parse(JSON.stringify(GP));bad.id='bad';delete bad.light;
   bad.days[2].ex.push(['Rumuński martwy ciąg',3,10,'',2]);bad.days[2].ex.push(['Nieznane ćwiczenie',3,10,'',2]);
   const e=A.T.evalPlan(bad,{cur:'blk'}),txt=e.issues.map(x=>x.lv+' '+x.t).join('\n');
@@ -784,6 +786,33 @@ test('Z5 generator: serie w bojach i cel zależą od wyniku',async()=>{
   const A=app(st2('zz',4,[zp()],zs([105,105,105,105,97.5,97.5],[1]),{macros:[{id:'c1',n:1,mr:1,created:iso(now-40*day),plans:['zz'],goals:{[Z]:{base:120,goal:137.5}}}]}));await wait(40);
   A.d.querySelector('[data-tab=kopia]').click();A.d.querySelector('[data-gen]').click();ok(/cel obniżony z 137,5/.test(A.d.querySelector('#view').textContent),'w podglądzie');eq(A.T.S.macros[0].goals[Z].goal,137.5,'przed zapisem bez zmian');
   A.d.querySelector('[data-genok]').click();const G=A.S().macros[0].goals[Z];ok(G.goal<137.5&&G.goal>=120,'cel '+G.goal);ok(/obniżony .* bo wynik spadł/.test(A.T.mdExport()));eq(A.errs,[]);
+});
+
+test('Z6 pomocnicze: wymiana po 4 tygodniach albo drugim bloku bez poprawy, nie po 2 tygodniach',async()=>{
+  const n='Powell raises',why=async s=>{const A=app(s);await wait(40);return A.T.genPlan().plan.gen.why.map(w=>w.t).filter(t=>t.startsWith(n)).join(' ')};
+  ok(/zostaje/.test(await why(gstate())),'jeden blok');
+  const w=await why(twoBlocks());ok(/^Powell raises → /.test(w),'dwa bloki: '+w);
+  // drugi blok słaby, ale lepszy od pierwszego: zostaje
+  const b=twoBlocks();b.sessions.filter(x=>x.plan==='blk0').forEach(x=>x.ex.filter(e=>e.name===n).forEach(e=>e.sets.forEach(q=>q.w=12)));ok(/zostaje/.test(await why(b)),'lepiej niż w poprzednim bloku');
+  // po odjęciu ciężaru nadal bez poprawy
+  const c=gstate();c.weak={[n]:{rst:{t:now-6*7*day}}};ok(/po odjęciu ciężaru nadal bez poprawy/.test(await why(c)),'odbudowa nie pomogła');
+});
+test('Z7 ból: bój zamieniony na jeden blok wraca lżejszy, a przy świeżym bólu czeka na decyzję',async()=>{
+  const names=p=>p.days.flatMap(d=>d.ex.map(x=>x[0])),mk=ago=>{const s=gstate();const q=JSON.parse(JSON.stringify(s.sessions.find(x=>x.ex.some(e=>e.name===Z))));q.date=iso(now-ago*7*day);q.ex=q.ex.filter(e=>e.name===Z);q.ex[0].note={tags:['bol'],txt:''};s.sessions.push(q);s.sessions.sort((a,b)=>Date.parse(a.date)-Date.parse(b.date));return s};
+  const A=app(mk(2));await wait(40);const v=()=>A.d.querySelector('#view').textContent,gen=()=>{A.d.querySelector('[data-tab=kopia]').click();A.d.querySelector('[data-gen]').click()};
+  gen();A.d.querySelector(`[data-genpain="${Z}|swap"]`).click();A.d.querySelector('[data-genok]').click();
+  const p1=A.S().userPlans[A.S().plan],alt=Object.keys(p1.gen.back)[0];eq(p1.gen.back[alt],{o:Z});ok(names(p1).includes(alt)&&!names(p1).includes(Z));
+  // świeży ból: domyślnie zostaje wariant, a decyzja jest w podglądzie
+  gen();ok(new RegExp(alt+': zostaje zamiast: '+Z).test(v())&&/Wróć do boju/.test(v()),'pytanie o powrót');
+  eq(A.d.querySelector(`[data-genpain="${Z}|swap"]`).getAttribute('aria-pressed'),'true','domyślnie wariant');
+  A.d.querySelector(`[data-genpain="${Z}|keep"]`).click();ok(/Przysiad: wraca do planu/.test(v()));
+  const top=Math.max(...A.T.lastFor(Z).sets.map(x=>x.w));A.d.querySelector('[data-genok]').click();
+  const st=A.S(),p2=st.userPlans[st.plan];ok(names(p2).includes(Z)&&!names(p2).includes(alt));eq(p2.gen.back,{},'bez dalszej zamiany');
+  const day0=p2.days.findIndex(d=>d.ex.some(x=>x[0]===Z));A.d.querySelector(`[data-day="${day0}"]`).click();
+  const ph=A.ph(Z).split(' ').map(x=>+x.replace(',','.').replace('↑',''));ok(Math.max(...ph)<=top*.9,'pierwszy trening lżej: '+ph+' wobec '+top);ok(/Powrót po przerwie z powodu bólu/.test(A.card(Z).querySelector('.hint').textContent));
+  // stare zgłoszenie: bój wraca sam
+  const s=mk(12);s.userPlans.blk=JSON.parse(JSON.stringify(s.userPlans.blk).split('"'+Z+'"').join('"Przysiad goblet"'));s.userPlans.blk.gen={phase:'acc',from:'x',back:{'Przysiad goblet':{o:Z}}};
+  const B=app(s);await wait(40);const r=B.T.genPlan();ok(names(r.plan).includes(Z)&&!names(r.plan).includes('Przysiad goblet'),'powrót bez pytania');eq(r.plan.gen.ret,[Z]);eq([...A.errs,...B.errs],[]);
 });
 
 (async()=>{

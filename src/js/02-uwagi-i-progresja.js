@@ -200,15 +200,16 @@ function hintFor(ex,last,light,rt=rirFor(ex,S.week),lo){
   return {t:kg?'Zostań przy tym ciężarze i dobij do '+reps+' powtórzeń w każdej serii.':`Dobij do ${reps} powtórzeń w każdej serii, z zapasem z planu.`};
 }
 // ---------- odbudowa po zastoju ----------
-// S.weak[nazwa].rst={t,skip,pf}: odjęcie ciężaru na najbliższym zwykłym treningu, potem zwykłe dokładanie. skip: użytkownik już to zrobił, pf: poprzedni początek liczenia zastoju
-const RSTF=n=>liftOf(n)?.925:.9, RSTT=n=>liftOf(n)?'7,5%':'10%';
+// ret: powrót boju po zamianie z powodu bólu (ok. 10% lżej, nie liczy się jako odbudowa po zastoju)
+// S.weak[nazwa].rst={t,skip,pf,ret}: odjęcie ciężaru na najbliższym zwykłym treningu, potem zwykłe dokładanie. skip: użytkownik już to zrobił, pf: poprzedni początek liczenia zastoju
+const rstRet=n=>!!((S.weak[n]||{}).rst||{}).ret, RSTF=n=>liftOf(n)&&!rstRet(n)?.925:.9, RSTT=n=>liftOf(n)&&!rstRet(n)?'7,5%':'10%';
 const rstOf=n=>{const r=(S.weak[n]||{}).rst;return r&&!r.skip?r:null};
-const rstAgo=(n,wk)=>{const r=(S.weak[n]||{}).rst;return !!r&&Date.now()-r.t<wk*7*864e5};
+const rstAgo=(n,wk)=>{const r=(S.weak[n]||{}).rst;return !!r&&!r.ret&&Date.now()-r.t<wk*7*864e5};
 // czeka na wykonanie: od dotknięcia przycisku nie było jeszcze zwykłego treningu z tym ćwiczeniem
 const rstWait=n=>{const r=rstOf(n);return !!r&&!S.sessions.some(s=>Date.parse(s.date)>r.t&&s.ex.some(e=>e.name===n&&e.sets.length&&!wasLight(s,e)))};
 function rstSug(ex,last,rt,lo){const g=suggest(ex,{...last,bad:true},false,rt,lo),inc=incFor(ex[0]);if(!g)return null;
   return g.map(x=>x&&x.w?{w:Math.max(inc,Math.min(x.w-inc,Math.floor(x.w*RSTF(ex[0])/inc+1e-6)*inc)),up:false,inc}:x)}
-const rstHint=n=>({t:`Odbudowa po zastoju: ciężary w polach kg są o ok. ${RSTT(n)} niższe. Zrób wszystkie powtórzenia z planu z wyraźnym zapasem, a od następnego treningu dokładaj jak zwykle. <button class="link" data-rst="${esc(n)}|undo">Cofnij</button>`});
+const rstHint=n=>({t:`${rstRet(n)?'Powrót po przerwie z powodu bólu':'Odbudowa po zastoju'}: ciężary w polach kg są o ok. ${RSTT(n)} niższe. Zrób wszystkie powtórzenia z planu z wyraźnym zapasem${rstRet(n)?'. Jeśli ból wróci, przerwij i zaznacz go w komentarzu':''}, a od następnego treningu dokładaj jak zwykle. <button class="link" data-rst="${esc(n)}|undo">Cofnij</button>`});
 // zastój w ćwiczeniach pomocniczych: ta sama miara co w generatorze (co najmniej 2 tygodnie bez poprawy ciężaru i powtórzeń)
 function accStall(name){if(liftOf(name)||UNIT[name]||gRole({n:name})==='cond'||rstAgo(name,4))return '';const h=exHist(name,S.plan);if(!h.stalled)return '';
   return h.idle?`<b>Od ${h.weeks} tygodni ten sam wynik</b>, choć serie są zaliczone. Spróbuj podpowiedzi powyżej.`

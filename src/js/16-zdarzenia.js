@@ -71,9 +71,9 @@ $('#view').addEventListener('click',async e=>{
         const n=(S.macros.length?S.macros[S.macros.length-1].n:0)+1;S.macros.push({id:'c'+n,n,mr:1,created:new Date().toISOString(),plans:[p.id],goals:M.goals});p.gen.macro.id='c'+n}
       else{const m=S.macros.find(x=>x.id===M.id);if(m){m.plans=m.plans.slice(0,M.idx);m.plans[M.idx]=p.id;m.goals=M.goals}}}
     if(go&&S.plan!==p.id&&!BUILTIN_IDS.includes(S.plan))S.prevPlan=S.plan;
-    installAll();if(go){endVariants(S.plan);Object.assign(S,{plan:p.id,week:1,day:0,tab:'trening'})}GENV=null;save();render();window.scrollTo(0,0);ghMark();
+    installAll();if(go){endVariants(S.plan);startReturns(p);Object.assign(S,{plan:p.id,week:1,day:0,tab:'trening'})}GENV=null;save();render();window.scrollTo(0,0);ghMark();
     return toast(go?'Zaczynasz: '+p.name:'Zapisano: '+p.name+'. Wybierzesz go w Treningu.')}
-  if(t.dataset.genstart&&PLANS[t.dataset.genstart]){endVariants(S.plan);if(!BUILTIN_IDS.includes(S.plan))S.prevPlan=S.plan;Object.assign(S,{plan:t.dataset.genstart,week:1,day:0});save();render();window.scrollTo(0,0);return toast('Zaczynasz: '+PLANS[S.plan].name)}
+  if(t.dataset.genstart&&PLANS[t.dataset.genstart]){endVariants(S.plan);startReturns(S.userPlans[t.dataset.genstart]);if(!BUILTIN_IDS.includes(S.plan))S.prevPlan=S.plan;Object.assign(S,{plan:t.dataset.genstart,week:1,day:0});save();render();window.scrollTo(0,0);return toast('Zaczynasz: '+PLANS[S.plan].name)}
   if(t.dataset.week){S.week=+t.dataset.week;save();return render()}
   if(t.dataset.day){S.day=+t.dataset.day;save();return render()}
   if(t.hasAttribute('data-ok')){
