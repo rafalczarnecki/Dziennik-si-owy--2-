@@ -199,8 +199,18 @@ function hintFor(ex,last,light,rt=rirFor(ex,S.week),lo){
   if(g&&g.some(x=>x&&x.r&&x.r<reps)&&last.rirA!==0)return {t:`${kg?'Zostań przy tym ciężarze i zrób':'Zrób'} o 1 powtórzenie więcej niż ostatnio (już w polach). Cel: ${reps} w każdej serii.`};
   return {t:kg?'Zostań przy tym ciężarze i dobij do '+reps+' powtórzeń w każdej serii.':`Dobij do ${reps} powtórzeń w każdej serii, z zapasem z planu.`};
 }
+// ---------- odbudowa po zastoju ----------
+// S.weak[nazwa].rst={t,skip,pf}: odjęcie ciężaru na najbliższym zwykłym treningu, potem zwykłe dokładanie. skip: użytkownik już to zrobił, pf: poprzedni początek liczenia zastoju
+const RSTF=n=>liftOf(n)?.925:.9, RSTT=n=>liftOf(n)?'7,5%':'10%';
+const rstOf=n=>{const r=(S.weak[n]||{}).rst;return r&&!r.skip?r:null};
+const rstAgo=(n,wk)=>{const r=(S.weak[n]||{}).rst;return !!r&&Date.now()-r.t<wk*7*864e5};
+// czeka na wykonanie: od dotknięcia przycisku nie było jeszcze zwykłego treningu z tym ćwiczeniem
+const rstWait=n=>{const r=rstOf(n);return !!r&&!S.sessions.some(s=>Date.parse(s.date)>r.t&&s.ex.some(e=>e.name===n&&e.sets.length&&!wasLight(s,e)))};
+function rstSug(ex,last,rt,lo){const g=suggest(ex,{...last,bad:true},false,rt,lo),inc=incFor(ex[0]);if(!g)return null;
+  return g.map(x=>x&&x.w?{w:Math.max(inc,Math.min(x.w-inc,Math.floor(x.w*RSTF(ex[0])/inc+1e-6)*inc)),up:false,inc}:x)}
+const rstHint=n=>({t:`Odbudowa po zastoju: ciężary w polach kg są o ok. ${RSTT(n)} niższe. Zrób wszystkie powtórzenia z planu z wyraźnym zapasem, a od następnego treningu dokładaj jak zwykle. <button class="link" data-rst="${esc(n)}|undo">Cofnij</button>`});
 // zastój w ćwiczeniach pomocniczych: ta sama miara co w generatorze (co najmniej 2 tygodnie bez poprawy ciężaru i powtórzeń)
-function accStall(name){if(liftOf(name)||UNIT[name]||gRole({n:name})==='cond')return '';const h=exHist(name,S.plan);if(!h.stalled)return '';
+function accStall(name){if(liftOf(name)||UNIT[name]||gRole({n:name})==='cond'||rstAgo(name,4))return '';const h=exHist(name,S.plan);if(!h.stalled)return '';
   return h.idle?`<b>Od ${h.weeks} tygodni ten sam wynik</b>, choć serie są zaliczone. Spróbuj podpowiedzi powyżej.`
-    :`<b>Brak poprawy od ${h.weeks} tygodni.</b> Zejdź o ok. 10% i odbuduj wynik przez 2–3 treningi albo zamień ćwiczenie.`}
+    :`<b>Brak poprawy od ${h.weeks} tygodni.</b> Spróbuj jeszcze raz według podpowiedzi powyżej. Jeśli dziś też się nie uda, ${h.last&&h.last.kg?`odejmij ok. 10% i odbuduj wynik albo zamień ćwiczenie. <button class="link" data-rst="${esc(name)}|go">Odejmij 10%</button>`:'następnym razem zrób o 1–2 powtórzenia mniej w serii i odbuduj wynik albo zamień ćwiczenie.'}`}
 

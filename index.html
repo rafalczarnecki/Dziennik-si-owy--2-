@@ -2,7 +2,7 @@
 <html lang="pl">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-rHOJc1efK2ZGze7YqWh8n1u3gFUUK4gMwmxV464+ukg=' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' data: blob: https://api.github.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-EbSLS9+/5MP8C5MtcDdF/KOXwDxOQD7I4miDAyH9gR8=' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' data: blob: https://api.github.com; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#C8102E">
 <title>Dziennik siłowy 2</title>
@@ -385,7 +385,7 @@ const ALT={
   'Nordic curl':['Uginanie podudzi leżąc','Rumuński martwy ciąg']
 };
 
-const VER='2026-12-24b';
+const VER='2027-01-01';
 // Osobna aplikacja: własny klucz pamięci. Strony z tego samego adresu (np. github.io) dzielą pamięć przeglądarki,
 // więc klucz starej aplikacji (OLDKEY) jest tu wyłącznie czytany, nigdy zapisywany.
 const KEY='dziennik-silowy-2-v1', OLDKEY='dziennik-silowy-v1';
@@ -649,10 +649,20 @@ function hintFor(ex,last,light,rt=rirFor(ex,S.week),lo){
   if(g&&g.some(x=>x&&x.r&&x.r<reps)&&last.rirA!==0)return {t:`${kg?'Zostań przy tym ciężarze i zrób':'Zrób'} o 1 powtórzenie więcej niż ostatnio (już w polach). Cel: ${reps} w każdej serii.`};
   return {t:kg?'Zostań przy tym ciężarze i dobij do '+reps+' powtórzeń w każdej serii.':`Dobij do ${reps} powtórzeń w każdej serii, z zapasem z planu.`};
 }
+// ---------- odbudowa po zastoju ----------
+// S.weak[nazwa].rst={t,skip,pf}: odjęcie ciężaru na najbliższym zwykłym treningu, potem zwykłe dokładanie. skip: użytkownik już to zrobił, pf: poprzedni początek liczenia zastoju
+const RSTF=n=>liftOf(n)?.925:.9, RSTT=n=>liftOf(n)?'7,5%':'10%';
+const rstOf=n=>{const r=(S.weak[n]||{}).rst;return r&&!r.skip?r:null};
+const rstAgo=(n,wk)=>{const r=(S.weak[n]||{}).rst;return !!r&&Date.now()-r.t<wk*7*864e5};
+// czeka na wykonanie: od dotknięcia przycisku nie było jeszcze zwykłego treningu z tym ćwiczeniem
+const rstWait=n=>{const r=rstOf(n);return !!r&&!S.sessions.some(s=>Date.parse(s.date)>r.t&&s.ex.some(e=>e.name===n&&e.sets.length&&!wasLight(s,e)))};
+function rstSug(ex,last,rt,lo){const g=suggest(ex,{...last,bad:true},false,rt,lo),inc=incFor(ex[0]);if(!g)return null;
+  return g.map(x=>x&&x.w?{w:Math.max(inc,Math.min(x.w-inc,Math.floor(x.w*RSTF(ex[0])/inc+1e-6)*inc)),up:false,inc}:x)}
+const rstHint=n=>({t:`Odbudowa po zastoju: ciężary w polach kg są o ok. ${RSTT(n)} niższe. Zrób wszystkie powtórzenia z planu z wyraźnym zapasem, a od następnego treningu dokładaj jak zwykle. <button class="link" data-rst="${esc(n)}|undo">Cofnij</button>`});
 // zastój w ćwiczeniach pomocniczych: ta sama miara co w generatorze (co najmniej 2 tygodnie bez poprawy ciężaru i powtórzeń)
-function accStall(name){if(liftOf(name)||UNIT[name]||gRole({n:name})==='cond')return '';const h=exHist(name,S.plan);if(!h.stalled)return '';
+function accStall(name){if(liftOf(name)||UNIT[name]||gRole({n:name})==='cond'||rstAgo(name,4))return '';const h=exHist(name,S.plan);if(!h.stalled)return '';
   return h.idle?`<b>Od ${h.weeks} tygodni ten sam wynik</b>, choć serie są zaliczone. Spróbuj podpowiedzi powyżej.`
-    :`<b>Brak poprawy od ${h.weeks} tygodni.</b> Zejdź o ok. 10% i odbuduj wynik przez 2–3 treningi albo zamień ćwiczenie.`}
+    :`<b>Brak poprawy od ${h.weeks} tygodni.</b> Spróbuj jeszcze raz według podpowiedzi powyżej. Jeśli dziś też się nie uda, ${h.last&&h.last.kg?`odejmij ok. 10% i odbuduj wynik albo zamień ćwiczenie. <button class="link" data-rst="${esc(name)}|go">Odejmij 10%</button>`:'następnym razem zrób o 1–2 powtórzenia mniej w serii i odbuduj wynik albo zamień ćwiczenie.'}`}
 
 // ---------- zastój i słabe ogniwa ----------
 const LIFTS={
@@ -692,18 +702,37 @@ function noteBox(key){
 }
 function metricHistR(name){
   return S.sessions.map(s=>{const e=s.ex.find(x=>x.name===name);if(!e||badDay(e)||wasLight(s,e))return null;let b=0,br=0,vr=0;
-    e.sets.forEach(x=>{if(x.w&&x.r&&x.r<=repLim(name)){const v=e1rm(x.w,x.r);vr=Math.max(vr,e1rir(x));if(v>b){b=v;br=x.r}}});return b?{v:b,vr,k:e.sets.some(x=>!x.top&&x.rir!=null),r:repsThen(s,e)||br}:null}).filter(v=>v!=null);
+    e.sets.forEach(x=>{if(x.w&&x.r&&x.r<=repLim(name)){const v=e1rm(x.w,x.r);vr=Math.max(vr,e1rir(x));if(v>b){b=v;br=x.r}}});
+    const la=e.sets.filter(x=>!x.top&&x.rir!=null).pop();
+    return b?{t:Date.parse(s.date),v:b,vr,k:!!la,rir:la?la.rir:null,r:repsThen(s,e)||br}:null}).filter(v=>v!=null);
 }
 const metricHist=name=>metricHistR(name).map(x=>x.v);
-// zastój: dwa ostatnie treningi (tygodnie) nie przebiły wyniku sprzed nich
-function stallInfo(name){
-  if(!liftOf(name))return null;
-  const all=metricHistR(name), h=all.slice((S.weak[name]||{}).from||0); if(h.length<3)return null;
-  const [A,B,C]=h.slice(-3), q=A.k&&B.k&&C.k?'vr':'v', a=A[q], b=B[q], c=C[q]; // zapas liczy się, gdy jest wpisany we wszystkich trzech
-  // szacowane 1RM z serii po 6 i po 12 powtórzeń nie jest porównywalne: po zmianie zakresu czekamy na 3 treningi w nowym
-  if(A.r!==C.r||B.r!==C.r)return null;
-  return Math.max(b,c)<=a*1.005?{n:all.length,ref:A.v,last:C.v}:null;
+// Trend boju z ok. 4–12 tygodni, a nie z 3 treningów: pojedyncze treningi wahają się o 1–2%, a doświadczony rośnie wolniej niż 1% na tydzień.
+// Porównujemy 3 ostatnie treningi z wcześniejszymi (3–5, do 12 tygodni wstecz), bez lżejszych tygodni, testu i gorszych dni, najwyżej jeden na dzień.
+// Z wpisanym zapasem porównywalne są też bliskie zakresy (do 3 powtórzeń różnicy), bo wynik liczy się razem z zapasem. Zapas „3+” nie mówi, ile naprawdę zostało,
+// więc taki trening pomijamy. Bez zapasu porównujemy tylko ten sam zakres powtórzeń.
+// flat: średnia i najlepszy wynik wyżej o najwyżej 0,3%. down: średnia niżej o 2,5% albo dwa ostatnie treningi po 4,5% poniżej poprzednich. null: za mało danych.
+const TRD={gap:20,rec:35,back:84,flat:.003,down:-.025,drop:.955};
+function liftTrend(name){
+  const byDay={},q0=x=>x.k?x.vr:x.v;metricHistR(name).slice((S.weak[name]||{}).from||0).forEach(x=>{const d=ymd(x.t);if(!byDay[d]||q0(x)>=q0(byDay[d]))byDay[d]=x});
+  const all=Object.values(byDay).sort((a,b)=>a.t-b.t), L=all[all.length-1]; if(!L||L.rir>=3)return null;
+  const val=q0, avg=a=>a.reduce((x,y)=>x+y,0)/a.length, ago=x=>(L.t-x.t)/864e5;
+  const h=all.filter(x=>x.k===L.k&&ago(x)<=TRD.back&&(L.k?x.rir<3&&Math.abs(x.r-L.r)<=3:x.r===L.r)), rec=h.slice(-3), old=h.slice(-8,-3), two=h.slice(-2), pr=h.slice(-5,-2);
+  if(rec.length<3||ago(rec[0])>TRD.rec)return null;
+  const out=(k,a)=>{const ref=Math.max(...a.map(val));return {k,ref,last:val(L),weeks:Math.max(1,Math.round(ago(a.find(x=>val(x)===ref))/7)),spare:L.k?avg(rec.map(x=>x.rir)):null}};
+  if(pr.length>=2&&ago(pr[0])<=49&&two.every(x=>val(x)<=TRD.drop*avg(pr.map(val))))return out('down',pr);
+  if(old.length<3||avg(rec.map(x=>x.t))-avg(old.map(x=>x.t))<TRD.gap*864e5)return null;
+  const ch=avg(rec.map(val))/avg(old.map(val))-1, top=Math.max(...rec.map(val))/Math.max(...old.map(val))-1;
+  return out(ch<=TRD.down?'down':ch<=TRD.flat&&top<=TRD.flat?'flat':'up',old);
 }
+// zastój albo spadek w boju
+function stallInfo(name){
+  if(!liftOf(name))return null;const t=liftTrend(name);
+  return t&&t.k!=='up'?{n:metricHistR(name).length,...t}:null;
+}
+// w lżejszym tygodniu i w bloku z testem nie proponujemy zmian w bojach
+const testBlock=()=>!!((PLANS[S.plan]||{}).test||[]).length;
+const stallOn=name=>!isLight(S.plan,S.week)&&!testBlock()&&!rstWait(name)&&!!stallInfo(name);
 const pkey=()=>S.plan+'-'+S.day;
 const extrasList=()=>S.extras[pkey()]||[];
 // przerwy: 3 min na trzech pierwszych, 2 min (lub 90 s) na pozostałych z planu, 90 s na sylwetce i dodatkowych
@@ -903,11 +932,19 @@ function variantsFor(list,name,idx){
   return [...new Set(list)].filter(n=>n!==name&&!busy.has(n)&&!clashesWith(n,S.plan,S.day,idx)).slice(0,2);
 }
 function stallBox(name,pi,orig,idx){
+  if(isLight(S.plan,S.week)||isTest(S.plan,S.week)||rstWait(name))return '';
   const st=stallInfo(name); if(!st)return '';
   const w=S.weak[name]||{}, L=liftOf(name), N=esc(name);
   if(w.dismissed===st.n)return '';
-  const head=`<p><b>Brak progresu od 2 tygodni.</b> Szacowane 1RM: ${fmt(st.ref)} kg, ostatnio ${fmt(st.last)} kg.</p>`;
+  const r1=x=>fmt(Math.round(x*2)/2), down=st.k==='down', head=`<p><b>${down?'Wynik spada.':`Brak progresu od ${pl(st.weeks,['tygodnia','tygodni','tygodni'])}.`}</b> Szacowane 1RM: ${down?'było':'najlepiej'} ${r1(st.ref)} kg, ostatnio ${r1(st.last)} kg.</p>`;
   const later=`<button class="link" data-dismiss="${N}">Nie teraz</button>`;
+  // blok z testem: bój zostaje, bo to w nim jest test
+  if(testBlock())return `<div class="stall">${head}<p>To blok z testem, więc nie zmieniaj teraz ćwiczenia. Zadbaj o sen i przerwy, a następny blok uwzględni ten wynik.</p>${later}</div>`;
+  // najpierw regeneracja i odjęcie ciężaru; wariant dopiero, gdy to już było w ostatnich 16 tygodniach
+  if(!rstAgo(name,16))return `<div class="stall">${head}<p><b>1. Sprawdź regenerację:</b> sen, jedzenie i masa ciała, stres, przerwy ok. 3 min. ${down?'Spadek może oznaczać zmęczenie albo chorobę. ':''}Jeśli coś tu kuleje, popraw to, a plan zostaw bez zmian.</p>
+    <p><b>2. Jeśli to nie to,</b> odejmij ok. ${RSTT(name)} i odbuduj wynik w kolejnych treningach.</p>
+    <div class="row"><button class="ghost" data-rst="${N}|go">Odejmij ${RSTT(name)}</button></div>
+    <button class="link" data-rst="${N}|skip">Już to zrobiłem, pokaż wariant</button> ${later}</div>`;
   if(w.n!==st.n||!w.pt)
     return `<div class="stall">${head}<p>${L.q}</p><div class="row">${Object.entries(L.pts).map(([k,p])=>`<button class="ghost" data-stick="${N}|${k}">${p.l}</button>`).join('')}<button class="ghost" data-stick="${N}|nie">Nie wiem</button></div>${later}</div>`;
   const added=extrasList().find(x=>x.for===name);
@@ -3550,7 +3587,7 @@ function viewTrening(){
   let kind='m';
   const DX=dayEx(), WP=warmPlan(DX);
   DX.forEach(({key,ex,extra,syl,add,ss,partner,orig,since,light,test,idx:pi},idx)=>{
-    const sets=setsFor(ex), rir=extra||test?null:rirFor(ex,S.week), last=lastFor(ex[0]), rt=rtOf({ex,syl,add,extra}), lo=syl?syl.lo:add?add.lo:null, hint=test?testHint(ex):hintFor(ex,last,light,rt,lo), sug=test?testSug(ex):suggest(ex,last,light,rt,lo), stl=light||test||!last?'':accStall(ex[0]);
+    const sets=setsFor(ex), rir=extra||test?null:rirFor(ex,S.week), last=lastFor(ex[0]), rt=rtOf({ex,syl,add,extra}), lo=syl?syl.lo:add?add.lo:null, rs=!test&&!light&&!!last&&ex[2]!=='max'&&rstWait(ex[0]), hint=test?testHint(ex):rs?rstHint(ex[0]):hintFor(ex,last,light,rt,lo), sug=test?testSug(ex):rs?rstSug(ex,last,rt,lo):suggest(ex,last,light,rt,lo), stl=light||test||!last?'':accStall(ex[0]);
     const rows=dr[key]||[], ei=key;
     const tgt=test?`<b>test: 1×3</b> z 1–2 powtórzeniami w zapasie, potem <b>2×5</b> ok. 10% lżej`:add?`<b>${ex[1]}×${add.lo}–${ex[2]}</b>, przerwa 2 min, ostatnie powtórzenie czyste`:extra?`<b>3×8–10</b>, na słabość w: ${esc(extra.for)}`:syl?`<b>${ex[1]}×${ex[2]==='max'?(syl.lab||'max'):syl.lo+'–'+ex[2]}</b>${ex[2]==='max'?', spokojne tempo, przerwa 60 s':light?', RIR 3':', RIR 1–2'}${ss?`, superseria z: ${esc(partner)}`:''}`:[ex[5]?`top set <b>1×${ex[5]}</b>, potem`:'', `<b>${ex[1]}×${ex[2]}</b>`, ex[3]?ex[3]:'', rir!=null?`RIR ${fmt(rir)}`:'', ss?`superseria z: ${esc(partner)}`:''].filter(Boolean).join(', ');
     const k=extra?'x':syl?'s':add?'a':'m'; let vNew=false;
@@ -3827,10 +3864,10 @@ function mdExport(){
   Object.entries(S.extras||{}).forEach(([k,a])=>a.forEach(x=>cfg.push(`- Dodatkowe ćwiczenie (${dayLabel(k)}): ${x.name}, na słabość w: ${x.for}`)));
   Object.entries(S.sylOff||{}).forEach(([k,a])=>a.forEach(n=>cfg.push(`- Usunięte z sylwetki (${dayLabel(k)}): ${n}`)));
   Object.keys(S.shortRest||{}).forEach(k=>cfg.push(`- Przerwy 90 s na pomocniczych: ${dayLabel(k)}`));
-  Object.entries(S.weak||{}).forEach(([n,w])=>{if(w.pt&&w.pt!=='nie'&&liftOf(n)){const P=liftOf(n).pts[w.pt];cfg.push(`- Zgłoszone słabe ogniwo: ${n}, najtrudniej ${P.l.toLowerCase()} (${P.m})`)}});
+  Object.entries(S.weak||{}).forEach(([n,w])=>{if(w.rst&&!w.rst.skip)cfg.push(`- Odbudowa po zastoju: ${n}, od ${d10(new Date(w.rst.t).toISOString())} ciężar niższy o ok. ${RSTT(n)}`);if(w.pt&&w.pt!=='nie'&&liftOf(n)){const P=liftOf(n).pts[w.pt];cfg.push(`- Zgłoszone słabe ogniwo: ${n}, najtrudniej ${P.l.toLowerCase()} (${P.m})`)}});
   if((S.macros||[]).length){L.push('## Cykle (kilka miesięcy)','Cykl: 3 bloki (akumulacja, siła, szczyt z tygodniem testu). Szacowane 1RM w kg: start, cel, najlepsze w cyklu, test (ciężka trójka).','');
     S.macros.forEach(m=>{L.push(`- Cykl ${m.n} od ${ymd(macroStart(m))}: ${m.plans.map((id,i)=>(PLANS[id]?PLANS[id].name:id)+' '+PHASE[MPH[i]].toLowerCase()).join(' → ')}${macroOf(S.plan)===m?` (teraz blok ${m.plans.indexOf(S.plan)+1}, tydz. ${S.week})`:''}`);
-      macroRows(m).forEach(r=>{const g=m.goals[r.n];L.push(`  - ${r.n}: start ${fmt(r.base)}, cel ${fmt(r.goal)}, najlepsze w cyklu ${r.now?fmt(r.now):'–'}, test ${r.test?fmt(r.test):'–'}${(g.prev||[]).map(x=>`; cel ${fmt(x.goal)} osiągnięty ${String(x.date).slice(0,10)} (${fmt(x.best)}) i podniesiony`).join('')}`)});
+      macroRows(m).forEach(r=>{const g=m.goals[r.n];L.push(`  - ${r.n}: start ${fmt(r.base)}, cel ${fmt(r.goal)}, najlepsze w cyklu ${r.now?fmt(r.now):'–'}, test ${r.test?fmt(r.test):'–'}${(g.prev||[]).map(x=>x.down?`; cel ${fmt(x.goal)} obniżony ${String(x.date).slice(0,10)}, bo wynik spadł do ${fmt(x.best)}`:`; cel ${fmt(x.goal)} osiągnięty ${String(x.date).slice(0,10)} (${fmt(x.best)}) i podniesiony`).join('')}`)});
       m.plans.forEach(id=>{const P=S.userPlans&&S.userPlans[id];if(P&&P.gen&&P.gen.prio)L.push(`  - ${P.name}: serie na priorytety ${Object.entries(P.gen.prio).map(([k,v])=>MG[k].toLowerCase()+' '+fmt(v)).join(', ')}`)})});L.push('')}
   L.push('## Ustawienia i zmiany w planie',...cfg,'');
   const names=[...new Set(ses.flatMap(s=>s.ex.map(e=>e.name)))];
@@ -4097,11 +4134,11 @@ $('#view').addEventListener('click',async e=>{
     if(M){S.macros=S.macros||[];
       if(M.idx===0){const last=S.macros[S.macros.length-1];if(last&&!last.plans.some(id=>S.sessions.some(x=>x.plan===id)))S.macros.pop();
         const n=(S.macros.length?S.macros[S.macros.length-1].n:0)+1;S.macros.push({id:'c'+n,n,mr:1,created:new Date().toISOString(),plans:[p.id],goals:M.goals});p.gen.macro.id='c'+n}
-      else{const m=S.macros.find(x=>x.id===M.id);if(m){m.plans=m.plans.slice(0,M.idx);m.plans[M.idx]=p.id}}}
+      else{const m=S.macros.find(x=>x.id===M.id);if(m){m.plans=m.plans.slice(0,M.idx);m.plans[M.idx]=p.id;m.goals=M.goals}}}
     if(go&&S.plan!==p.id&&!BUILTIN_IDS.includes(S.plan))S.prevPlan=S.plan;
-    installAll();if(go)Object.assign(S,{plan:p.id,week:1,day:0,tab:'trening'});GENV=null;save();render();window.scrollTo(0,0);ghMark();
+    installAll();if(go){endVariants(S.plan);Object.assign(S,{plan:p.id,week:1,day:0,tab:'trening'})}GENV=null;save();render();window.scrollTo(0,0);ghMark();
     return toast(go?'Zaczynasz: '+p.name:'Zapisano: '+p.name+'. Wybierzesz go w Treningu.')}
-  if(t.dataset.genstart&&PLANS[t.dataset.genstart]){if(!BUILTIN_IDS.includes(S.plan))S.prevPlan=S.plan;Object.assign(S,{plan:t.dataset.genstart,week:1,day:0});save();render();window.scrollTo(0,0);return toast('Zaczynasz: '+PLANS[S.plan].name)}
+  if(t.dataset.genstart&&PLANS[t.dataset.genstart]){endVariants(S.plan);if(!BUILTIN_IDS.includes(S.plan))S.prevPlan=S.plan;Object.assign(S,{plan:t.dataset.genstart,week:1,day:0});save();render();window.scrollTo(0,0);return toast('Zaczynasz: '+PLANS[S.plan].name)}
   if(t.dataset.week){S.week=+t.dataset.week;save();return render()}
   if(t.dataset.day){S.day=+t.dataset.day;save();return render()}
   if(t.hasAttribute('data-ok')){
@@ -4143,7 +4180,7 @@ $('#view').addEventListener('click',async e=>{
     S.post={plan:S.plan,day:S.day,sid:date,start:st||null};
     const prs=findPRs(ex,S.sessions.length-1); if(prs.length)S.sessions[S.sessions.length-1].prs=prs;
     const goalUp=macroCheck();
-    const stalls=ex.map(x=>x.name).filter(n=>stallInfo(n));
+    const stalls=ex.map(x=>x.name).filter(n=>stallOn(n));
     if(S.day<P.days.length-1)S.day++; else {S.day=0; if(S.week<(P.weeks||4))S.week++; else {S.week=1; S.cycles[S.plan]=(S.cycles[S.plan]||1)+1;}}
     stopTimer(); save(); render(); window.scrollTo(0,0); ghMark(1500);
     if(window.__upd)setTimeout(()=>location.reload(),3000);
@@ -4231,8 +4268,14 @@ $('#view').addEventListener('click',async e=>{
   if(t.dataset.syl){S.syl=!(S.syl!==false);save();render();return toast(S.syl?'Sekcja Sylwetka włączona':'Sekcja Sylwetka wyłączona')}
   if(t.dataset.stick){
     const [name,pt]=t.dataset.stick.split('|'), st=stallInfo(name); if(!st)return;
-    const fr=(S.weak[name]||{}).from; S.weak[name]=Object.assign(pt==='reset'?{n:st.n}:{n:st.n,pt},fr?{from:fr}:{}); save(); return render();
+    const {from:fr,rst}=S.weak[name]||{}; S.weak[name]=Object.assign(pt==='reset'?{n:st.n}:{n:st.n,pt},fr?{from:fr}:{},rst?{rst}:{}); save(); return render();
   }
+  // odbudowa po zastoju: go = odejmij ciężar (zastój liczony od nowa), skip = już było, pokaż wariant, undo = cofnij
+  if(t.dataset.rst){const [n,a]=t.dataset.rst.split('|'),w=S.weak[n]||{};
+    if(a==='undo')S.weak[n]=w.rst&&w.rst.pf?{from:w.rst.pf}:{};
+    else if(a==='skip')S.weak[n]=Object.assign({},w,{rst:{t:Date.now(),skip:true}});
+    else S.weak[n]={from:metricHist(n).length,rst:{t:Date.now(),pf:w.from||0}};
+    save();render();ghMark();return toast(a==='go'?'Ciężary w polach kg są niższe o ok. '+RSTT(n):a==='undo'?'Cofnięto':'Wskaż miejsce, w którym jest najtrudniej')}
   if(t.dataset.dismiss){const st=stallInfo(t.dataset.dismiss);S.weak[t.dataset.dismiss]=Object.assign(S.weak[t.dataset.dismiss]||{},{dismissed:st?st.n:0});save();return render()}
   if(t.dataset.addx){
     const k=pkey(); S.extras[k]=(S.extras[k]||[]).filter(x=>x.for!==t.dataset.for);
@@ -4412,7 +4455,7 @@ function reloadState(){S=load();installAll();render()}
 // ---------- generator następnego bloku ----------
 // Układa kolejny blok z bieżącego planu i historii treningów (wszystko w telefonie, bez internetu). Zasady:
 // • fazy na zmianę: po bloku siłowym (boje po 5–6 powt.) akumulacja (8–15 powt.), po akumulacji blok siłowy; 4. tydzień lżejszy;
-// • boje główne zostają; ćwiczenie pomocnicze bez postępu w 3 treningach (albo trzeci blok z rzędu bez postępu) zmienia się na inne z tego wzorca;
+// • boje główne zostają, a liczba ich serii zależy od wyniku (spadek: seria mniej, zastój z zapasem: seria więcej); ćwiczenie pomocnicze bez postępu w 3 treningach (albo trzeci blok z rzędu bez postępu) zmienia się na inne z tego wzorca;
 // • nie wraca nic, co zamieniłeś na stałe albo oznaczyłeś bólem; twoje zamienniki zostają;
 // • jedna partia na dzień; tył uda: jeden skłon i jedno uginanie w tygodniu, skłon w dniu najdalej od martwego ciągu wg twojego kalendarza;
 // • najwyżej jedno ciężkie wyciskanie na przednie barki dziennie; superserie tylko z izolacji i brzucha, bez wspólnej okolicy;
@@ -4448,7 +4491,8 @@ const calGap=(wd,i,j)=>{const f=((wd[j]-wd[i])%7+7)%7;return f===0?7:Math.min(f,
 function genPrefs(){
   const out={},liked={},moved={};
   Object.entries(S.swaps||{}).forEach(([k,m])=>{const [p,d]=k.split('-'),D=PLANS[p]&&PLANS[p].days[+d];
-    Object.entries(m||{}).forEach(([i,w])=>{if(!w||w.once)return;const o=D&&D.ex[+i];liked[w.name]=Math.max(liked[w.name]||0,w.since||1);if(o&&patOf(w.name)&&patOf(o[0])!==patOf(w.name)&&Date.now()-(w.since||0)<26*7*864e5)moved[o[0]]=1;
+    Object.entries(m||{}).forEach(([i,w])=>{if(!w||w.once||w.v)return; // wariant na 4 tygodnie (v) to nie twój wybór na stałe
+      const o=D&&D.ex[+i];liked[w.name]=Math.max(liked[w.name]||0,w.since||1);if(o&&patOf(w.name)&&patOf(o[0])!==patOf(w.name)&&Date.now()-(w.since||0)<26*7*864e5)moved[o[0]]=1;
       if(o&&o[0]!==w.name&&(!patOf(w.name)||patOf(o[0])===patOf(w.name))&&(!out[o[0]]||out[o[0]].t<(w.since||1)))out[o[0]]={t:w.since||1,why:`zamieniłeś je na ${w.name}`}})});
   Object.keys(out).forEach(n=>{if(liked[n]>out[n].t)delete out[n]});
   // ból (znacznik albo uwaga): ćwiczenie pomocnicze odpoczywa 8 tygodni od ostatniego zgłoszenia, a po 2 zgłoszeniach w pół roku pół roku.
@@ -4513,7 +4557,19 @@ function macroGoals(p){const o={},from=Date.now()-28*864e5,prev=(S.macros||[]).f
   macroLifts(p).forEach(n=>{const b=bestE1(n,from)||bestE1(n);if(!b)return;const base=Math.round(b*2)/2;
     let pct=.03,why='';const g0=prev&&prev.goals&&prev.goals[n];
     if(g0&&g0.base){const r=macroRows(prev).find(x=>x.n===n),res=r&&Math.max(r.test||0,r.now||0);if(res){const gain=(res-g0.base)/g0.base;pct=Math.max(.02,Math.min(.06,gain*.8));why=`w cyklu ${prev.n} przyrost ${fmt(Math.round(gain*1000)/10)}%`}}
+    // spadek: start z ostatnich 2 treningów, a cel to najpierw powrót do poziomu sprzed spadku
+    if((liftTrend(n)||{}).k==='down'){const nb=Math.round(lastE1(n)*2)/2;if(nb&&nb<base){const goal=Math.max(Math.ceil(base/2.5)*2.5,Math.ceil((nb+2.5)/2.5)*2.5);o[n]={base:nb,goal,pct:Math.round((goal/nb-1)*1000)/10,why:'wynik spadł, więc cel to najpierw powrót do poprzedniego poziomu'};return}}
     o[n]={base,goal:Math.max(Math.ceil(base*(1+pct)/2.5)*2.5,Math.ceil((base+2.5)/2.5)*2.5),pct:Math.round(pct*1000)/10,why}});return o}
+// lepszy z 2 ostatnich zwykłych treningów
+const lastE1=n=>Math.max(0,...S.sessions.map(s=>{const e=s.ex.find(x=>x.name===n);return e&&!badDay(e)&&!wasLight(s,e)?e1ses(e):0}).filter(Boolean).slice(-2));
+// kolejny blok tego samego cyklu po spadku: cel schodzi do wyniku osiągalnego w tygodniach, które zostały, ale nie poniżej startu cyklu
+function macroDown(goals,idx){Object.entries(goals).forEach(([n,g])=>{if((liftTrend(n)||{}).k!=='down')return;const now=lastE1(n);if(!now)return;
+  const ng=Math.max(Math.ceil((g.base||0)/2.5)*2.5,Math.ceil(now*(1+.03*(MACRO_N-idx)/MACRO_N)/2.5)*2.5);if(!(ng<g.goal))return;
+  (g.prev=g.prev||[]).push({goal:g.goal,date:new Date().toISOString(),best:Math.round(now*2)/2,down:1});g.goal=ng});return goals}
+// koniec bloku: warianty na 4 tygodnie wracają do bojów, a zastój w nich liczy się od nowa
+function endVariants(id){Object.entries(S.swaps||{}).forEach(([k,m])=>{if(k.replace(/-\d+$/,'')!==id)return;Object.values(m||{}).forEach(w=>{if(w&&w.v)S.weak[w.v]={from:metricHist(w.v).length}})})}
+// opis zmiany celu w trakcie cyklu
+const goalCh=r=>r.prev?`cel ${r.goal<r.prev?'obniżony':'podniesiony'} z ${fmt(r.prev)}`:'';
 // cel osiągnięty przed testem: po 2 treningach z wynikiem na poziomie celu (albo 1 treningu wyraźnie, o 2%, powyżej) cel rośnie.
 // Nowy cel: najlepszy wynik + ok. 3% w proporcji do tygodni, które zostały do końca cyklu (co najmniej +2,5 kg). Ćwiczenia i ciężary na treningu się nie zmieniają.
 function macroCheck(){const m=macroOf(S.plan);if(!m||m.plans.indexOf(S.plan)<0||isTest(S.plan,S.week))return [];const from=macroStart(m),out=[];
@@ -4536,7 +4592,7 @@ function macroCard(){
   const cur=macroOf(S.plan), k=cur?cur.plans.indexOf(S.plan):-1;
   const one=(m,open)=>{const st=macroStart(m),end=st+MACRO_N*28*864e5,rows=macroRows(m),done=m.plans.length===MACRO_N&&rows.some(r=>r.test);
     const head=`<p><b>Cykl ${m.n}</b> <span class="meta">${fdate(st)} – ok. ${fdate(end)}${m===cur?`, blok ${k+1} z ${MACRO_N}: ${esc(PHASE[MPH[k]].toLowerCase())}, tydzień ${S.week}`:done?', zakończony':''}</span></p>`;
-    const lifts=rows.map(r=>`<p class="genv mrow"><span>${esc(r.n)}${r.prev?`<br><small class="meta">cel podniesiony z ${fmt(r.prev)}</small>`:''}</span><span class="meta">${fmt(r.base)} → <b>${fmt(r.goal)}</b></span><span>${r.test?`test <b>${fmt(r.test)}</b>${r.test>=r.goal?' ✓':''}`:r.now?`teraz ${fmt(r.now)}`:'–'}</span></p>`).join('');
+    const lifts=rows.map(r=>`<p class="genv mrow"><span>${esc(r.n)}${r.prev?`<br><small class="meta">${goalCh(r)}</small>`:''}</span><span class="meta">${fmt(r.base)} → <b>${fmt(r.goal)}</b></span><span>${r.test?`test <b>${fmt(r.test)}</b>${r.test>=r.goal?' ✓':''}`:r.now?`teraz ${fmt(r.now)}`:'–'}</span></p>`).join('');
     const blocks=m.plans.map((id,i)=>{const P=S.userPlans&&S.userPlans[id],gp=P&&P.gen&&P.gen.prio,du=S.sessions.filter(s=>s.plan===id&&s.dur&&!isLight(s.plan,s.week)&&!isTest(s.plan,s.week)).map(s=>s.dur);
       return `<p class="meta">${i+1}. ${esc(P?P.name:id)} ${esc(PHASE[MPH[i]].toLowerCase())}${gp?': '+Object.entries(gp).map(([mm,v])=>`${MG[mm].toLowerCase()} ${fmt(v)}`).join(', '):''}${du.length?`; trening średnio ${fdur(du.reduce((a,b)=>a+b,0)/du.length)}`:''}</p>`}).join('');
     return open?head+lifts+blocks:`<details><summary>${head}</summary>${lifts}${blocks}</details>`};
@@ -4567,7 +4623,7 @@ function genPlan(opt={}){
   const dn=i=>(P.dayPrefix||'')+P.days[i].name;
   // 1. tydzień z bieżącego planu: ćwiczenia (z twoimi stałymi zamiennikami) i dodatki celu
   const W=P.days.map((d,i)=>{const D=src.days[i]||{},sw=S.swaps[pk(i)]||{},off=S.sylOff[pk(i)]||[],ex=((src.extra||{})[goal]||[])[i]||[];
-    const items=d.ex.map((x,j)=>{const w=sw[j],nm=w&&!w.once?w.name:x[0];if(nm!==x[0])say(i,`${nm}: zostaje twój zamiennik (zamiast: ${x[0]}).`);
+    const items=d.ex.map((x,j)=>{const w=sw[j],nm=w&&!w.once&&!w.v?w.name:x[0];if(w&&w.v&&w.name!==x[0])say(i,`${x[0]}: wraca do planu. ${w.name} był tylko tymczasowym wariantem.`);if(nm!==x[0])say(i,`${nm}: zostaje twój zamiennik (zamiast: ${x[0]}).`);
       return {n:nm,sets:x[1],s0:x[1],reps:x[2],sch:x[3]||'',rir:x[4]??null,ss:x[6]||null,x:false}});
     (D.add||[]).forEach(x=>items.push({n:x[0],sets:x[1],s0:x[1],reps:x[2],sch:'',rir:null,x:false}));
     if(S.syl!==false)ex.filter(x=>!off.includes(x[0])).forEach(x=>items.push({n:x[0],sets:x[1],s0:x[1],reps:x[2],lo:x[3]??null,ss:x[4]||null,rest:x[5]||null,lab:x[6]||null,x:true}));
@@ -4601,6 +4657,7 @@ function genPlan(opt={}){
     if(r==='main'||r==='cond')return;
     const h=hist(it.n);
     if(h.idle){if(!idleSaid.has(it.n))say(i,`${it.n}: zostaje. Od ${h.weeks} tygodni ten sam wynik, ale serie są zaliczone, więc aplikacja poprowadzi powtórzeniami zamiast zmieniać ćwiczenie.`);idleSaid.add(it.n);return}
+    if(h.stalled&&rstAgo(it.n,4)){say(i,`${it.n}: zostaje, bo właśnie odbudowujesz w nim wynik.`);return}
     if(h.stalled||h.flat3&&h.inCur>=3&&!(h.prog>0.02)){const c=cands(it,i)[0];if(c){say(i,`${it.n} → ${c}: ${h.stalled?`bez poprawy od ${h.weeks} tygodni`:'trzeci blok z rzędu bez postępu'}.`);it.n=c;it.fresh=1}}});
   // 3. tył uda: jedno uginanie i jeden skłon; skłon w dniu najdalej od martwego ciągu
   const isH=it=>patOf(it.n)==='hinge', isC=it=>patOf(it.n)==='ham';
@@ -4629,6 +4686,13 @@ function genPlan(opt={}){
     if(it.x){it.reps=reps;it.lo=loOf(reps);return}
     it.reps=reps;it.sch=r==='main'&&ramps?'rampa':'';it.rir=r==='main'?(phase==='real'?[2,2,1,2]:[3,2,1,3]):r==='comp'||p==='ham'?[2,2,1,3]:[1,1,1,3];
     const s0=it.sets,top=phase==='real'?3:4,b0=phase!=='real'&&src.gen&&(src.gen.base||{})[it.n]||it.sets;base[it.n]=Math.max(3,Math.min(4,b0));it.sets=r==='main'?top:Math.min(phase==='real'&&r==='comp'&&primOf(it.n).some(m=>prio.includes(m))?4:top,base[it.n]);if(it.sets!==s0)sayS(0,it,it.sets>s0?'wraca zwykła liczba serii':phase==='real'?'przed testem mniej serii, ciężary zostają':`w tej fazie ${r==='main'?'boje mają po 4 serie':'ćwiczenia pomocnicze mają 3–4 serie'}`)});
+  // 5b. boje wg wyniku z ok. 4–12 tygodni: postęp bez zmian, spadek o serię mniej, zastój z zapasem ok. 2 powtórzeń o serię więcej (krok 8c, jeśli jest czas)
+  const moreSets=[];
+  all().forEach(({it,i})=>{if(gRole(it)!=='main'||it.fresh||!MAIN_N.includes(it.n))return;const t=liftTrend(it.n);if(!t||t.k==='up')return;
+    const wk=pl(t.weeks,['tygodnia','tygodni','tygodni']);
+    if(t.k==='down'){it.sets=Math.max(2,it.sets-1);it.sw=null;it.s0=it.sets;say(i,`${it.n}: wynik spadł, więc w tym bloku ${pl(it.sets,['seria','serie','serii'])}, żeby zejść ze zmęczenia. Ciężary przeliczą się z ostatnich treningów.`)}
+    else if(phase!=='real'&&t.spare!=null&&t.spare>=1.5)moreSets.push({it,i,wk});
+    else say(i,`${it.n}: brak progresu od ${wk}. ${phase==='real'?'Przed testem liczba serii się nie zwiększa.':t.spare==null?'Bez wpisanego zapasu (RIR) aplikacja nie dokłada serii.':'Serie kończysz blisko granicy, więc nie dokładam kolejnej: najpierw sen, jedzenie i przerwy.'}`)});
   // 6. superserie: tylko izolacja i brzuch, bez wspólnej okolicy
   W.forEach((d,i)=>{const gs={};d.items.forEach(it=>{if(it.ss)(gs[it.ss]=gs[it.ss]||[]).push(it)});
     Object.values(gs).forEach(q=>{if(q.length!==2){q.forEach(x=>x.ss=null);return}const [a,b]=q;
@@ -4713,6 +4777,9 @@ function genPlan(opt={}){
      // jedna seria ponad to na partię priorytetową, która nadal jest poniżej celu, jeśli dzień skończy się do ok. 1 h 57 min
      prio.filter(m=>(vol()[m]||0)<aim).sort((x,y)=>(vol()[x]||0)-(vol()[y]||0)).some(m=>all().filter(o=>musOf(o.it.n)[m]===1&&gRole(o.it)!=='main'&&o.it.sets<4).sort((a,b)=>(b.it.ss?1:0)-(a.it.ss?1:0)||dayT(a.i)-dayT(b.i)).some(o=>add(o,7020,`więcej pracy na partię priorytetową (${MG[m].toLowerCase()})`)))}
    else fill(prio,()=>g.vol[0],7200,m=>`żeby partia priorytetowa nie spadła poniżej zakresu celu (${MG[m].toLowerCase()})`)}
+  // 8c. bój w zastoju, a serie kończą się z zapasem: piąta seria, jeśli dzień skończy się do ok. 1 h 55 min
+  moreSets.forEach(({it,i,wk})=>{const b=it.sets;it.sets=Math.min(5,b+1);const ok=it.sets>b&&dayT(i)<=TCAP+300;if(!ok)it.sets=b;else{it.sw=null;it.s0=it.sets}
+    say(i,`${it.n}: brak progresu od ${wk}, a serie kończysz z zapasem ok. 2 powtórzeń. ${ok?`W tym bloku ${pl(it.sets,['seria','serie','serii'])}.`:'Na dodatkową serię nie ma czasu, więc dokładaj ciężar odważniej.'}`)});
   all().forEach(({it,i})=>{if(it.sw&&it.s0!=null&&it.sets!==it.s0)say(i,`${it.n}: ${pl(it.sets,['seria','serie','serii'])} (było ${it.s0}), ${it.sw.t}.`)});
   // kolejność w planie: w sile i szczycie boje na początku (liczy się wynik w bojach), w akumulacji ćwiczenie złożone na partię priorytetową może być pierwsze;
   // w każdej fazie izolacja i brzuch po ćwiczeniach złożonych
@@ -4746,7 +4813,7 @@ function genPlan(opt={}){
   const ev=evalPlan(plan,{cur,cal,pref,hist});
   plan.gen.score=ev.score;plan.gen.issues=ev.issues.map(x=>({lv:x.lv,t:x.t}));plan.gen.est=ev.est.map(t=>Math.round(t));
   plan.gen.prio=Object.fromEntries(prio.map(m=>[m,Math.round((ev.vol[m]||0)*2)/2]));
-  return {plan,ev,macro:{id:mp.m?mp.m.id:null,idx,mr:1,goals:idx===0?macroGoals(plan):JSON.parse(JSON.stringify(mp.m.goals||{}))}};
+  return {plan,ev,macro:{id:mp.m?mp.m.id:null,idx,mr:1,goals:idx===0?macroGoals(plan):macroDown(JSON.parse(JSON.stringify(mp.m.goals||{})),idx)}};
 }
 
 // ocena planu: 100 punktów minus błędy (15), ostrzeżenia (5) i uwagi (1)
@@ -4829,7 +4896,7 @@ function viewGen(){
    h+=`<div class="card"><h3>Cykl ${nC}, blok ${M.idx+1} z ${MACRO_N}</h3><p>${MPH.map((ph,i)=>(i===M.idx?'<b>':'')+(i+1)+'. '+PHASE[ph].toLowerCase()+(i===M.idx?'</b>':'')).join(' → ')}.
      ${M.idx===0?' Nowy cykl na ok. 12 tygodni: w akumulacji i sile partie priorytetowe mają ok. 11 serii tygodniowo, jeśli zmieszczą się w czasie, w bloku z testem serii jest mniej, a ciężary zostają.':M.idx===MACRO_N-1?' W 4. tygodniu tego bloku test: w bojach jedna ciężka trójka z 1–2 powtórzeniami w zapasie, bez podejścia na maksa.':''}</p>
      ${Object.keys(M.goals).length?`<p class="meta">Cel cyklu: szacowane 1RM w kg${M.idx===0?'. Możesz go zmienić o 2,5 kg.':'.'}</p>`+Object.entries(M.goals).map(([n,gl])=>{const r=rows.find(x=>x.n===n);
-       return `<p class="genv mrow"><span>${esc(n)}${M.idx===0&&gl.why?`<br><small class="meta">+${fmt(gl.pct)}%: ${esc(gl.why)}</small>`:r&&r.prev?`<br><small class="meta">cel podniesiony z ${fmt(r.prev)}</small>`:''}</span><span class="meta">${M.idx===0?'teraz '+fmt(gl.base):'start '+fmt(gl.base)+(r&&r.now?', teraz '+fmt(r.now):'')}</span><span>${M.idx===0?`<button class="chip sm" data-goalpm="${esc(n)}|-" aria-label="Cel mniej">−</button> <b>${fmt(gl.goal)}</b> <button class="chip sm" data-goalpm="${esc(n)}|+" aria-label="Cel więcej">+</button>`:`cel <b>${fmt(gl.goal)}</b>`}</span></p>`}).join(''):''}</div>`}
+       return `<p class="genv mrow"><span>${esc(n)}${M.idx===0&&gl.why?`<br><small class="meta">+${fmt(gl.pct)}%: ${esc(gl.why)}</small>`:gl.prev&&gl.prev.length?`<br><small class="meta">${goalCh({goal:gl.goal,prev:gl.prev[0].goal})}</small>`:''}</span><span class="meta">${M.idx===0?'teraz '+fmt(gl.base):'start '+fmt(gl.base)+(r&&r.now?', teraz '+fmt(r.now):'')}</span><span>${M.idx===0?`<button class="chip sm" data-goalpm="${esc(n)}|-" aria-label="Cel mniej">−</button> <b>${fmt(gl.goal)}</b> <button class="chip sm" data-goalpm="${esc(n)}|+" aria-label="Cel więcej">+</button>`:`cel <b>${fmt(gl.goal)}</b>`}</span></p>`}).join(''):''}</div>`}
   p.days.forEach((d,i)=>{const sup={};[...d.ex.map(x=>[x[0],x[6]]),...(X[i]||[]).map(x=>[x[0],x[4]])].forEach(([n,s])=>{if(s)(sup[s]=sup[s]||[]).push(n)});
     const pair=(n,s)=>s&&sup[s]&&sup[s].length===2?sup[s].find(y=>y!==n):null;
     h+=`<div class="card"><h3>${esc((p.dayPrefix||'')+d.name)} <span class="meta">${cal?WD[cal[i]]+', ':''}ok. ${fdur(Math.round(ev.est[i]/300)*300)}</span></h3><ol class="genl">`+

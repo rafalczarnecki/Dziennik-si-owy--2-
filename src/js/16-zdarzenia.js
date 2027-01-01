@@ -69,11 +69,11 @@ $('#view').addEventListener('click',async e=>{
     if(M){S.macros=S.macros||[];
       if(M.idx===0){const last=S.macros[S.macros.length-1];if(last&&!last.plans.some(id=>S.sessions.some(x=>x.plan===id)))S.macros.pop();
         const n=(S.macros.length?S.macros[S.macros.length-1].n:0)+1;S.macros.push({id:'c'+n,n,mr:1,created:new Date().toISOString(),plans:[p.id],goals:M.goals});p.gen.macro.id='c'+n}
-      else{const m=S.macros.find(x=>x.id===M.id);if(m){m.plans=m.plans.slice(0,M.idx);m.plans[M.idx]=p.id}}}
+      else{const m=S.macros.find(x=>x.id===M.id);if(m){m.plans=m.plans.slice(0,M.idx);m.plans[M.idx]=p.id;m.goals=M.goals}}}
     if(go&&S.plan!==p.id&&!BUILTIN_IDS.includes(S.plan))S.prevPlan=S.plan;
-    installAll();if(go)Object.assign(S,{plan:p.id,week:1,day:0,tab:'trening'});GENV=null;save();render();window.scrollTo(0,0);ghMark();
+    installAll();if(go){endVariants(S.plan);Object.assign(S,{plan:p.id,week:1,day:0,tab:'trening'})}GENV=null;save();render();window.scrollTo(0,0);ghMark();
     return toast(go?'Zaczynasz: '+p.name:'Zapisano: '+p.name+'. Wybierzesz go w Treningu.')}
-  if(t.dataset.genstart&&PLANS[t.dataset.genstart]){if(!BUILTIN_IDS.includes(S.plan))S.prevPlan=S.plan;Object.assign(S,{plan:t.dataset.genstart,week:1,day:0});save();render();window.scrollTo(0,0);return toast('Zaczynasz: '+PLANS[S.plan].name)}
+  if(t.dataset.genstart&&PLANS[t.dataset.genstart]){endVariants(S.plan);if(!BUILTIN_IDS.includes(S.plan))S.prevPlan=S.plan;Object.assign(S,{plan:t.dataset.genstart,week:1,day:0});save();render();window.scrollTo(0,0);return toast('Zaczynasz: '+PLANS[S.plan].name)}
   if(t.dataset.week){S.week=+t.dataset.week;save();return render()}
   if(t.dataset.day){S.day=+t.dataset.day;save();return render()}
   if(t.hasAttribute('data-ok')){
@@ -115,7 +115,7 @@ $('#view').addEventListener('click',async e=>{
     S.post={plan:S.plan,day:S.day,sid:date,start:st||null};
     const prs=findPRs(ex,S.sessions.length-1); if(prs.length)S.sessions[S.sessions.length-1].prs=prs;
     const goalUp=macroCheck();
-    const stalls=ex.map(x=>x.name).filter(n=>stallInfo(n));
+    const stalls=ex.map(x=>x.name).filter(n=>stallOn(n));
     if(S.day<P.days.length-1)S.day++; else {S.day=0; if(S.week<(P.weeks||4))S.week++; else {S.week=1; S.cycles[S.plan]=(S.cycles[S.plan]||1)+1;}}
     stopTimer(); save(); render(); window.scrollTo(0,0); ghMark(1500);
     if(window.__upd)setTimeout(()=>location.reload(),3000);
@@ -203,8 +203,14 @@ $('#view').addEventListener('click',async e=>{
   if(t.dataset.syl){S.syl=!(S.syl!==false);save();render();return toast(S.syl?'Sekcja Sylwetka włączona':'Sekcja Sylwetka wyłączona')}
   if(t.dataset.stick){
     const [name,pt]=t.dataset.stick.split('|'), st=stallInfo(name); if(!st)return;
-    const fr=(S.weak[name]||{}).from; S.weak[name]=Object.assign(pt==='reset'?{n:st.n}:{n:st.n,pt},fr?{from:fr}:{}); save(); return render();
+    const {from:fr,rst}=S.weak[name]||{}; S.weak[name]=Object.assign(pt==='reset'?{n:st.n}:{n:st.n,pt},fr?{from:fr}:{},rst?{rst}:{}); save(); return render();
   }
+  // odbudowa po zastoju: go = odejmij ciężar (zastój liczony od nowa), skip = już było, pokaż wariant, undo = cofnij
+  if(t.dataset.rst){const [n,a]=t.dataset.rst.split('|'),w=S.weak[n]||{};
+    if(a==='undo')S.weak[n]=w.rst&&w.rst.pf?{from:w.rst.pf}:{};
+    else if(a==='skip')S.weak[n]=Object.assign({},w,{rst:{t:Date.now(),skip:true}});
+    else S.weak[n]={from:metricHist(n).length,rst:{t:Date.now(),pf:w.from||0}};
+    save();render();ghMark();return toast(a==='go'?'Ciężary w polach kg są niższe o ok. '+RSTT(n):a==='undo'?'Cofnięto':'Wskaż miejsce, w którym jest najtrudniej')}
   if(t.dataset.dismiss){const st=stallInfo(t.dataset.dismiss);S.weak[t.dataset.dismiss]=Object.assign(S.weak[t.dataset.dismiss]||{},{dismissed:st?st.n:0});save();return render()}
   if(t.dataset.addx){
     const k=pkey(); S.extras[k]=(S.extras[k]||[]).filter(x=>x.for!==t.dataset.for);

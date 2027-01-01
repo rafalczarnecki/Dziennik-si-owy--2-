@@ -36,18 +36,37 @@ function noteBox(key){
 }
 function metricHistR(name){
   return S.sessions.map(s=>{const e=s.ex.find(x=>x.name===name);if(!e||badDay(e)||wasLight(s,e))return null;let b=0,br=0,vr=0;
-    e.sets.forEach(x=>{if(x.w&&x.r&&x.r<=repLim(name)){const v=e1rm(x.w,x.r);vr=Math.max(vr,e1rir(x));if(v>b){b=v;br=x.r}}});return b?{v:b,vr,k:e.sets.some(x=>!x.top&&x.rir!=null),r:repsThen(s,e)||br}:null}).filter(v=>v!=null);
+    e.sets.forEach(x=>{if(x.w&&x.r&&x.r<=repLim(name)){const v=e1rm(x.w,x.r);vr=Math.max(vr,e1rir(x));if(v>b){b=v;br=x.r}}});
+    const la=e.sets.filter(x=>!x.top&&x.rir!=null).pop();
+    return b?{t:Date.parse(s.date),v:b,vr,k:!!la,rir:la?la.rir:null,r:repsThen(s,e)||br}:null}).filter(v=>v!=null);
 }
 const metricHist=name=>metricHistR(name).map(x=>x.v);
-// zastój: dwa ostatnie treningi (tygodnie) nie przebiły wyniku sprzed nich
-function stallInfo(name){
-  if(!liftOf(name))return null;
-  const all=metricHistR(name), h=all.slice((S.weak[name]||{}).from||0); if(h.length<3)return null;
-  const [A,B,C]=h.slice(-3), q=A.k&&B.k&&C.k?'vr':'v', a=A[q], b=B[q], c=C[q]; // zapas liczy się, gdy jest wpisany we wszystkich trzech
-  // szacowane 1RM z serii po 6 i po 12 powtórzeń nie jest porównywalne: po zmianie zakresu czekamy na 3 treningi w nowym
-  if(A.r!==C.r||B.r!==C.r)return null;
-  return Math.max(b,c)<=a*1.005?{n:all.length,ref:A.v,last:C.v}:null;
+// Trend boju z ok. 4–12 tygodni, a nie z 3 treningów: pojedyncze treningi wahają się o 1–2%, a doświadczony rośnie wolniej niż 1% na tydzień.
+// Porównujemy 3 ostatnie treningi z wcześniejszymi (3–5, do 12 tygodni wstecz), bez lżejszych tygodni, testu i gorszych dni, najwyżej jeden na dzień.
+// Z wpisanym zapasem porównywalne są też bliskie zakresy (do 3 powtórzeń różnicy), bo wynik liczy się razem z zapasem. Zapas „3+” nie mówi, ile naprawdę zostało,
+// więc taki trening pomijamy. Bez zapasu porównujemy tylko ten sam zakres powtórzeń.
+// flat: średnia i najlepszy wynik wyżej o najwyżej 0,3%. down: średnia niżej o 2,5% albo dwa ostatnie treningi po 4,5% poniżej poprzednich. null: za mało danych.
+const TRD={gap:20,rec:35,back:84,flat:.003,down:-.025,drop:.955};
+function liftTrend(name){
+  const byDay={},q0=x=>x.k?x.vr:x.v;metricHistR(name).slice((S.weak[name]||{}).from||0).forEach(x=>{const d=ymd(x.t);if(!byDay[d]||q0(x)>=q0(byDay[d]))byDay[d]=x});
+  const all=Object.values(byDay).sort((a,b)=>a.t-b.t), L=all[all.length-1]; if(!L||L.rir>=3)return null;
+  const val=q0, avg=a=>a.reduce((x,y)=>x+y,0)/a.length, ago=x=>(L.t-x.t)/864e5;
+  const h=all.filter(x=>x.k===L.k&&ago(x)<=TRD.back&&(L.k?x.rir<3&&Math.abs(x.r-L.r)<=3:x.r===L.r)), rec=h.slice(-3), old=h.slice(-8,-3), two=h.slice(-2), pr=h.slice(-5,-2);
+  if(rec.length<3||ago(rec[0])>TRD.rec)return null;
+  const out=(k,a)=>{const ref=Math.max(...a.map(val));return {k,ref,last:val(L),weeks:Math.max(1,Math.round(ago(a.find(x=>val(x)===ref))/7)),spare:L.k?avg(rec.map(x=>x.rir)):null}};
+  if(pr.length>=2&&ago(pr[0])<=49&&two.every(x=>val(x)<=TRD.drop*avg(pr.map(val))))return out('down',pr);
+  if(old.length<3||avg(rec.map(x=>x.t))-avg(old.map(x=>x.t))<TRD.gap*864e5)return null;
+  const ch=avg(rec.map(val))/avg(old.map(val))-1, top=Math.max(...rec.map(val))/Math.max(...old.map(val))-1;
+  return out(ch<=TRD.down?'down':ch<=TRD.flat&&top<=TRD.flat?'flat':'up',old);
 }
+// zastój albo spadek w boju
+function stallInfo(name){
+  if(!liftOf(name))return null;const t=liftTrend(name);
+  return t&&t.k!=='up'?{n:metricHistR(name).length,...t}:null;
+}
+// w lżejszym tygodniu i w bloku z testem nie proponujemy zmian w bojach
+const testBlock=()=>!!((PLANS[S.plan]||{}).test||[]).length;
+const stallOn=name=>!isLight(S.plan,S.week)&&!testBlock()&&!rstWait(name)&&!!stallInfo(name);
 const pkey=()=>S.plan+'-'+S.day;
 const extrasList=()=>S.extras[pkey()]||[];
 // przerwy: 3 min na trzech pierwszych, 2 min (lub 90 s) na pozostałych z planu, 90 s na sylwetce i dodatkowych

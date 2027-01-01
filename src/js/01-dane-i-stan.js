@@ -104,7 +104,7 @@ const ALT={
   'Nordic curl':['Uginanie podudzi leżąc','Rumuński martwy ciąg']
 };
 
-const VER='2026-12-24b';
+const VER='2027-01-01';
 // Osobna aplikacja: własny klucz pamięci. Strony z tego samego adresu (np. github.io) dzielą pamięć przeglądarki,
 // więc klucz starej aplikacji (OLDKEY) jest tu wyłącznie czytany, nigdy zapisywany.
 const KEY='dziennik-silowy-2-v1', OLDKEY='dziennik-silowy-v1';

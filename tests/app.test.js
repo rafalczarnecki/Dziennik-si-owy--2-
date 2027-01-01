@@ -91,11 +91,13 @@ test('wskazówki w animacji: zatrzymania, podpisy i częste błędy (przysiad, m
   ok(!/Częste błędy/.test(A.T.moveAnim('JM press'))&&!/class="cue"/.test(A.T.moveAnim('JM press')),'JM press bez odziedziczonych wskazówek');
 });
 test('zastój i wariant ćwiczenia',async()=>{
-  const st=base({week:4});st.sessions=[1,2,3].map(i=>sesA(now-(22-7*i)*day,i,[[100,8],[100,8],[100,8],[100+i*2.5,8]],[[80,8],[80,8],[80,8],[80,8]]));
+  const st=base({week:4});st.sessions=[1,2,3,4,5,6].map(i=>sesA(now-(43-7*i)*day,(i-1)%3+1,[[100,8],[100,8],[100,8],[100+i*2.5,8]],[[80,8],[80,8],[80,8],[80,8]]));
   const A=app(st);await wait(50);
   ok(A.T.stallInfo('Wyciskanie touch and go'),'zastój wykryty');ok(!A.T.stallInfo('Przysiad'),'przysiad rośnie');
   A.T.S.week=2;A.T.render();
-  const box=A.card('Wyciskanie').querySelector('.stall');ok(box&&/Brak progresu/.test(box.textContent),'ramka zastoju');
+  const box=A.card('Wyciskanie').querySelector('.stall');ok(box&&/Brak progresu od 5 tygodni/.test(box.textContent),'ramka zastoju: '+(box&&box.textContent));
+  ok(/Sprawdź regenerację/.test(box.textContent)&&!A.d.querySelector('[data-stick]'),'najpierw regeneracja i odjęcie ciężaru, bez wariantu');
+  A.d.querySelector('[data-rst="Wyciskanie touch and go|skip"]').click();
   A.d.querySelector('[data-stick="Wyciskanie touch and go|nie"]').click();
   A.d.querySelector('[data-vswap]').click();
   const sw=A.S().swaps['tst-0'];ok(sw&&sw['1']&&sw['1'].name,'zamiana zapisana');
@@ -692,7 +694,9 @@ test('R5 zastój: inny cel powtórzeń albo rosnący zapas to nie zastój, a pra
   const n='Przysiad',p6=P2('p6',[[n,4,6,'',2]]),p5=P2('p5',[[n,4,5,'',2]]),f=async s=>{const A=app(st2('p5',2,[p6,p5],s));await wait(30);return !!A.T.stallInfo(n)};
   eq(await f([S2('p6',3,21,{[n]:st4(140,6,4,1)}),S2('p5',1,14,{[n]:st4(142.5,5,4,1)}),S2('p5',2,7,{[n]:st4(142.5,5,4,1)})]),false,'6 i 5 powtórzeń');
   const s=(...r)=>r.map((q,i)=>S2('p5',i+1,21-7*i,{[n]:st4(100,5,4,q)}));
-  eq(await f(s(0,1,2)),false,'zapas rośnie');eq(await f(s(1,1,1)),true,'prawdziwy zastój');eq(await f(s(null,null,null)),true,'prawdziwy zastój bez zapasu');
+  const l=(...r)=>r.map((q,i)=>S2('p5',i%3+1,42-7*i,{[n]:st4(100,5,4,q)}));
+  eq(await f(s(0,1,2)),false,'zapas rośnie');eq(await f(s(1,1,1)),false,'3 treningi to za mało');eq(await f(l(0,0,0,1,1,2)),false,'zapas rośnie przez 5 tygodni');
+  eq(await f(l(1,1,1,1,1,1)),true,'prawdziwy zastój');eq(await f(l(null,null,null,null,null,null)),true,'prawdziwy zastój bez zapasu');
 });
 test('R6 trzeci blok: rosnący zapas nie wymienia ćwiczenia, a prawdziwy brak postępu tak',async()=>{
   const n='Wejścia na skrzynię',f=async rir=>{const s=gstate(),old=[1,2].flatMap(b=>JSON.parse(JSON.stringify(s.sessions)).map(x=>({...x,plan:'st'+b,date:iso(Date.parse(x.date)-(3-b)*28*day)})));
@@ -735,6 +739,51 @@ test('R15 długi dzień: nie proponuje usunięcia ćwiczenia na priorytet celu',
 });
 test('W1 gorszy dzień nie obniża punktu wyjścia',async()=>{
   const n='Przysiad',p=P2('gd',[[n,4,8,'',2]]);const A=app(st2('gd',3,[p],[S2('gd',1,14,{[n]:st4(100,8,4,1)}),S2('gd',2,7,{[n]:st4(80,8,4,1)},{tags:['zle'],txt:''})]));await wait(40);eq(A.ph(n),'100 100 100 100');
+});
+
+// ---------- zastój w bojach i blok zależny od wyniku ----------
+const Z='Przysiad', zs=(ws,rirs,id='zz',over={})=>ws.map((w,i)=>({...S2(id,i%3+1,(ws.length-1-i)*7+2,{[Z]:st4(w,6,4,rirs[i%rirs.length])}),...over}));
+const zp=(id='zz',o={})=>P2(id,[[Z,4,6,'',[3,2,1,3]],['Wyciskanie hantli',3,10,'',2],['Wiosłowanie na wyciągu siedząc',3,10,'',2]],{light:{weeks:[4]},...o});
+test('Z1 zastój: spadek w 2 treningach, zakres 8 i 6 z zapasem, wolny postęp to nie zastój',async()=>{
+  const k=async(s,pl=[zp()])=>{const A=app(st2('zz',2,pl,s));await wait(30);return (A.T.stallInfo(Z)||{}).k||null};
+  eq(await k(zs([100,102.5,105,97.5,97.5],[1])),'down','dwa treningi wyraźnie niżej');eq(await k(zs([100,102.5,105,97.5],[1])),null,'jeden słabszy trening');
+  eq(await k(zs([100,100,100,102.5,102.5,102.5],[1])),null,'2,5 kg w 5 tygodni to postęp');
+  const a=zs([95,95,95],[1],'z8').map(x=>({...x,date:iso(Date.parse(x.date)-28*day),ex:x.ex.map(e=>({...e,sets:st4(95,8,4,1)}))})),p8=P2('z8',[[Z,4,8,'',2]]);
+  eq(await k([...a,...zs([100,100,100],[1])],[zp(),p8]),'flat','8 i 6 powtórzeń porównane razem z zapasem');
+  eq(await k([...a,...zs([105,105,105],[1])],[zp(),p8]),null,'po zmianie zakresu wynik wyższy');
+  eq(await k(zs([100,100,100,100,100,100],[3])),null,'zapas 3+ nie mówi, ile zostało');
+  const t=zs([100,102.5,105,97.5],[1]);eq(await k([...t,{...t[3],date:iso(Date.parse(t[3].date)+6e4)}]),null,'dwa zapisy z jednego dnia to jeden trening');
+});
+test('Z2 odbudowa: pola kg niższe o 7,5%, potem zwykłe dokładanie, cofnięcie',async()=>{
+  const A=app(st2('zz',2,[zp()],zs([100,100,100,100,100,100],[1])));await wait(40);
+  const w=A.ph(Z);A.d.querySelector(`[data-rst="${Z}|go"]`).click();eq(A.ph(Z),'92,5 92,5 92,5 92,5');ok(/Odbudowa po zastoju/.test(A.card(Z).querySelector('.hint').textContent));ok(!A.card(Z).querySelector('.stall'),'ramka znika');
+  ok(/Odbudowa po zastoju: Przysiad/.test(A.T.mdExport()),'w eksporcie');
+  A.d.querySelector(`[data-rst="${Z}|undo"]`).click();eq(A.ph(Z),w,'cofnięte');ok(A.card(Z).querySelector('.stall'),'zastój znowu widoczny');
+  A.d.querySelector(`[data-rst="${Z}|go"]`).click();A.T.S.sessions.push({...S2('zz',2,0,{[Z]:st4(92.5,6,4,2)}),date:iso(Date.now()+1000)});A.T.render();eq(A.ph(Z),'95↑ 95↑ 95↑ 95↑','następny trening: zwykły krok');eq(A.errs,[]);
+});
+test('Z3 zastój: cisza w lżejszym tygodniu, w bloku z testem bez propozycji zmian',async()=>{
+  const s=zs([100,100,100,100,100,100],[1]);const A=app(st2('zz',4,[zp()],s));await wait(30);ok(!A.card(Z).querySelector('.stall'),'lżejszy tydzień');
+  const t=zp('zz',{light:{weeks:[]},test:{weeks:[4]}});
+  const B=app(st2('zz',3,[t],s));await wait(30);const b=B.card(Z).querySelector('.stall');ok(/blok z testem/.test(b.textContent)&&!b.querySelector('[data-rst],[data-stick],[data-vswap]'),'tylko informacja');
+  const C=app(st2('zz',4,[t],s));await wait(30);ok(!C.card(Z).querySelector('.stall'),'tydzień testu');
+});
+test('Z4 generator: wariant na 4 tygodnie nie zastępuje boju, a stały zamiennik zostaje',async()=>{
+  const f=async v=>{const s=gstate();s.swaps['blk-0']={0:{name:'Przysiad z pauzą',since:now-5*day,...(v?{v:Z}:{})}};const A=app(s);await wait(40);return A};
+  const A=await f(true),r=A.T.genPlan(),x=r.plan.days.flatMap(d=>d.ex.map(e=>e[0]));ok(x.includes(Z)&&!x.includes('Przysiad z pauzą'),x.join());ok(r.macro.goals[Z],'cel cyklu dla przysiadu');ok(r.plan.gen.why.some(w=>/Przysiad: wraca do planu/.test(w.t)));
+  A.d.querySelector('[data-tab=kopia]').click();A.d.querySelector('[data-gen]').click();A.d.querySelector('[data-genok]').click();ok(A.S().weak[Z].from>0,'zastój liczony od nowa');eq(A.errs,[]);
+  const B=await f(false),y=B.T.genPlan().plan.days.flatMap(d=>d.ex.map(e=>e[0]));ok(y.includes('Przysiad z pauzą')&&!y.includes(Z),'stały zamiennik');
+});
+test('Z5 generator: serie w bojach i cel zależą od wyniku',async()=>{
+  const g=async(ws,rirs,o={})=>{const A=app(st2('zz',4,[zp()],zs(ws,rirs),o));await wait(40);const r=A.T.genPlan();return {n:r.plan.days[0].ex.find(x=>x[0]===Z)[1],why:r.plan.gen.why.map(w=>w.t).filter(t=>t.startsWith(Z+':')).join(' '),g:r.macro.goals[Z]}};
+  const flat=[100,100,100,100,100,100],up=await g([100,100,102.5,105,105,107.5],[1]);eq(up.n,4);eq(up.why,'','postęp: bez zmian');
+  const fl=await g(flat,[2]);eq(fl.n,5,'zastój z zapasem: '+fl.why);ok(/z zapasem ok\. 2/.test(fl.why));
+  const f0=await g(flat,[1]);eq(f0.n,4,'zastój bez zapasu');ok(/nie dokładam kolejnej/.test(f0.why),f0.why);
+  const fn=await g(flat,[null]);eq(fn.n,4);ok(/Bez wpisanego zapasu/.test(fn.why),fn.why);
+  const dn=await g([105,105,105,105,97.5,97.5],[1]);eq(dn.n,3,'spadek: seria mniej');ok(dn.g.base<up.g.base&&/powrót/.test(dn.g.why),JSON.stringify(dn.g));
+  // spadek w trakcie cyklu: cel w dół, zapisany razem z blokiem
+  const A=app(st2('zz',4,[zp()],zs([105,105,105,105,97.5,97.5],[1]),{macros:[{id:'c1',n:1,mr:1,created:iso(now-40*day),plans:['zz'],goals:{[Z]:{base:120,goal:137.5}}}]}));await wait(40);
+  A.d.querySelector('[data-tab=kopia]').click();A.d.querySelector('[data-gen]').click();ok(/cel obniżony z 137,5/.test(A.d.querySelector('#view').textContent),'w podglądzie');eq(A.T.S.macros[0].goals[Z].goal,137.5,'przed zapisem bez zmian');
+  A.d.querySelector('[data-genok]').click();const G=A.S().macros[0].goals[Z];ok(G.goal<137.5&&G.goal>=120,'cel '+G.goal);ok(/obniżony .* bo wynik spadł/.test(A.T.mdExport()));eq(A.errs,[]);
 });
 
 (async()=>{

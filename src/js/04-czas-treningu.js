@@ -128,11 +128,19 @@ function variantsFor(list,name,idx){
   return [...new Set(list)].filter(n=>n!==name&&!busy.has(n)&&!clashesWith(n,S.plan,S.day,idx)).slice(0,2);
 }
 function stallBox(name,pi,orig,idx){
+  if(isLight(S.plan,S.week)||isTest(S.plan,S.week)||rstWait(name))return '';
   const st=stallInfo(name); if(!st)return '';
   const w=S.weak[name]||{}, L=liftOf(name), N=esc(name);
   if(w.dismissed===st.n)return '';
-  const head=`<p><b>Brak progresu od 2 tygodni.</b> Szacowane 1RM: ${fmt(st.ref)} kg, ostatnio ${fmt(st.last)} kg.</p>`;
+  const r1=x=>fmt(Math.round(x*2)/2), down=st.k==='down', head=`<p><b>${down?'Wynik spada.':`Brak progresu od ${pl(st.weeks,['tygodnia','tygodni','tygodni'])}.`}</b> Szacowane 1RM: ${down?'było':'najlepiej'} ${r1(st.ref)} kg, ostatnio ${r1(st.last)} kg.</p>`;
   const later=`<button class="link" data-dismiss="${N}">Nie teraz</button>`;
+  // blok z testem: bój zostaje, bo to w nim jest test
+  if(testBlock())return `<div class="stall">${head}<p>To blok z testem, więc nie zmieniaj teraz ćwiczenia. Zadbaj o sen i przerwy, a następny blok uwzględni ten wynik.</p>${later}</div>`;
+  // najpierw regeneracja i odjęcie ciężaru; wariant dopiero, gdy to już było w ostatnich 16 tygodniach
+  if(!rstAgo(name,16))return `<div class="stall">${head}<p><b>1. Sprawdź regenerację:</b> sen, jedzenie i masa ciała, stres, przerwy ok. 3 min. ${down?'Spadek może oznaczać zmęczenie albo chorobę. ':''}Jeśli coś tu kuleje, popraw to, a plan zostaw bez zmian.</p>
+    <p><b>2. Jeśli to nie to,</b> odejmij ok. ${RSTT(name)} i odbuduj wynik w kolejnych treningach.</p>
+    <div class="row"><button class="ghost" data-rst="${N}|go">Odejmij ${RSTT(name)}</button></div>
+    <button class="link" data-rst="${N}|skip">Już to zrobiłem, pokaż wariant</button> ${later}</div>`;
   if(w.n!==st.n||!w.pt)
     return `<div class="stall">${head}<p>${L.q}</p><div class="row">${Object.entries(L.pts).map(([k,p])=>`<button class="ghost" data-stick="${N}|${k}">${p.l}</button>`).join('')}<button class="ghost" data-stick="${N}|nie">Nie wiem</button></div>${later}</div>`;
   const added=extrasList().find(x=>x.for===name);

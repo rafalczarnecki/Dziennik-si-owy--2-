@@ -11,6 +11,7 @@ Osobna aplikacja obok pierwszego Dziennika siłowego. Ma własną pamięć w tel
 - **Lżejszy tydzień** obejmuje też dodatki celu. Bilans serii pokazuje wtedy zwykły tydzień.
 - **Uwagi**: aplikacja rozpoznaje prostymi regułami ból, prośbę o zostanie przy ciężarze i pogorszoną technikę, pokazuje cytat i powód. Znacznik „Za mało powtórzeń” zatrzymuje dokładanie. Prośba o mniejszy ciężar („odjąć 5 kg”, „zejść do 60 kg”) obniża pola kg. Ból głowy i zakwasy nie są od razu liczone jako ból w ćwiczeniu: aplikacja pyta.
 - **Zastój** jest pokazywany także przy ćwiczeniach pomocniczych (co najmniej 2 tygodnie bez poprawy ciężaru i powtórzeń). Porównywane są treningi z tym samym celem powtórzeń, a rosnący zapas to postęp.
+- **Zastój w boju** liczy się z ok. 5–12 tygodni: 3 ostatnie treningi wobec 3–5 wcześniejszych, razem z zapasem (RIR). Spadek jest zgłaszany także po 2 treningach wyraźnie poniżej poprzednich. Kolejność rad: regeneracja, odjęcie ok. 7,5% (przycisk zmienia pola kg), a dopiero potem wariant na 4 tygodnie. W lżejszym tygodniu nic się nie pokazuje, a w bloku z testem jest sama informacja.
 - **Generator**: nie usuwa jedynego ćwiczenia z podstawowego wzorca (np. rumuńskiego martwego ciągu), liczy postęp w ćwiczeniach „na max”, nie zmienia ćwiczeń, w których nikt nie próbował dołożyć, w sile i szczycie stawia boje na początku, w bloku z testem zmniejsza liczbę serii.
 - **Ocena planu** zgłasza brakujący wzorzec ruchu, a do 10 minut ponad 2 h to uwaga, nie błąd.
 - **Ból** (znacznik albo słowa w uwadze): ćwiczenie pomocnicze odpoczywa 8 tygodni, a przy boju aplikacja pyta w podglądzie bloku, czy go zamienić. Przy niejasnej uwadze dopytuje. Zamiennik po bólu nie może być trudniejszym ruchem na to samo miejsce.
@@ -57,7 +58,8 @@ Kilka planów naraz: `{"type":"dziennik-pakiet","plans":[...],"profile":"..."}`.
 Generator (`genPlan`) bierze bieżący plan, historię treningów, zamienniki, komentarze z bólem, profil i cel, i układa kolejny 4-tygodniowy blok. Ocena (`evalPlan`) sprawdza wynik i wystawia punkty (błąd −15, uwaga −5, informacja −1). Zasady:
 
 - fazy na zmianę: po bloku siłowym (boje po 5–6 powt.) akumulacja (boje po 8, martwy ciąg po 6, pomocnicze 10–15), po akumulacji blok siłowy; 4. tydzień lżejszy;
-- boje główne zostają; ćwiczenie pomocnicze bez poprawy przez co najmniej 3 treningi i 2 tygodnie w tym samym zakresie zmienia się na inne z tego wzorca (izolacja wg kolejności w bazie, złożone najlepiej z tym samym sprzętem);
+- boje główne zostają, także gdy trwa tymczasowy wariant na 4 tygodnie; liczba ich serii zależy od wyniku: spadek to seria mniej i niższy cel cyklu, zastój z zapasem ok. 2 powtórzeń to seria więcej (do 5, jeśli jest czas), w pozostałych przypadkach bez zmian;
+- ćwiczenie pomocnicze bez poprawy przez co najmniej 3 treningi i 2 tygodnie w tym samym zakresie zmienia się na inne z tego wzorca (izolacja wg kolejności w bazie, złożone najlepiej z tym samym sprzętem);
 - nie wraca nic, co użytkownik zamienił na stałe na inne z tego samego wzorca albo oznaczył bólem (także ból zapisany w profilu); jego zamienniki zostają;
 - jedna partia na dzień; tył uda: jeden skłon i jedno uginanie nóg w tygodniu, skłon w dniu najdalej od martwego ciągu wg rzeczywistych dni treningów;
 - najwyżej jedno ciężkie wyciskanie na przednie barki dziennie; superserie tylko z izolacji, brzucha i kondycji, bez wspólnej okolicy (np. nie wznosy bokiem z face pull);

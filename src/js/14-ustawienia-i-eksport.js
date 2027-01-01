@@ -41,10 +41,10 @@ function mdExport(){
   Object.entries(S.extras||{}).forEach(([k,a])=>a.forEach(x=>cfg.push(`- Dodatkowe ćwiczenie (${dayLabel(k)}): ${x.name}, na słabość w: ${x.for}`)));
   Object.entries(S.sylOff||{}).forEach(([k,a])=>a.forEach(n=>cfg.push(`- Usunięte z sylwetki (${dayLabel(k)}): ${n}`)));
   Object.keys(S.shortRest||{}).forEach(k=>cfg.push(`- Przerwy 90 s na pomocniczych: ${dayLabel(k)}`));
-  Object.entries(S.weak||{}).forEach(([n,w])=>{if(w.pt&&w.pt!=='nie'&&liftOf(n)){const P=liftOf(n).pts[w.pt];cfg.push(`- Zgłoszone słabe ogniwo: ${n}, najtrudniej ${P.l.toLowerCase()} (${P.m})`)}});
+  Object.entries(S.weak||{}).forEach(([n,w])=>{if(w.rst&&!w.rst.skip)cfg.push(`- Odbudowa po zastoju: ${n}, od ${d10(new Date(w.rst.t).toISOString())} ciężar niższy o ok. ${RSTT(n)}`);if(w.pt&&w.pt!=='nie'&&liftOf(n)){const P=liftOf(n).pts[w.pt];cfg.push(`- Zgłoszone słabe ogniwo: ${n}, najtrudniej ${P.l.toLowerCase()} (${P.m})`)}});
   if((S.macros||[]).length){L.push('## Cykle (kilka miesięcy)','Cykl: 3 bloki (akumulacja, siła, szczyt z tygodniem testu). Szacowane 1RM w kg: start, cel, najlepsze w cyklu, test (ciężka trójka).','');
     S.macros.forEach(m=>{L.push(`- Cykl ${m.n} od ${ymd(macroStart(m))}: ${m.plans.map((id,i)=>(PLANS[id]?PLANS[id].name:id)+' '+PHASE[MPH[i]].toLowerCase()).join(' → ')}${macroOf(S.plan)===m?` (teraz blok ${m.plans.indexOf(S.plan)+1}, tydz. ${S.week})`:''}`);
-      macroRows(m).forEach(r=>{const g=m.goals[r.n];L.push(`  - ${r.n}: start ${fmt(r.base)}, cel ${fmt(r.goal)}, najlepsze w cyklu ${r.now?fmt(r.now):'–'}, test ${r.test?fmt(r.test):'–'}${(g.prev||[]).map(x=>`; cel ${fmt(x.goal)} osiągnięty ${String(x.date).slice(0,10)} (${fmt(x.best)}) i podniesiony`).join('')}`)});
+      macroRows(m).forEach(r=>{const g=m.goals[r.n];L.push(`  - ${r.n}: start ${fmt(r.base)}, cel ${fmt(r.goal)}, najlepsze w cyklu ${r.now?fmt(r.now):'–'}, test ${r.test?fmt(r.test):'–'}${(g.prev||[]).map(x=>x.down?`; cel ${fmt(x.goal)} obniżony ${String(x.date).slice(0,10)}, bo wynik spadł do ${fmt(x.best)}`:`; cel ${fmt(x.goal)} osiągnięty ${String(x.date).slice(0,10)} (${fmt(x.best)}) i podniesiony`).join('')}`)});
       m.plans.forEach(id=>{const P=S.userPlans&&S.userPlans[id];if(P&&P.gen&&P.gen.prio)L.push(`  - ${P.name}: serie na priorytety ${Object.entries(P.gen.prio).map(([k,v])=>MG[k].toLowerCase()+' '+fmt(v)).join(', ')}`)})});L.push('')}
   L.push('## Ustawienia i zmiany w planie',...cfg,'');
   const names=[...new Set(ses.flatMap(s=>s.ex.map(e=>e.name)))];

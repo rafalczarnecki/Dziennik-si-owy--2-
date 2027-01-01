@@ -21,7 +21,7 @@ function viewTrening(){
   let kind='m';
   const DX=dayEx(), WP=warmPlan(DX);
   DX.forEach(({key,ex,extra,syl,add,ss,partner,orig,since,light,test,idx:pi},idx)=>{
-    const sets=setsFor(ex), rir=extra||test?null:rirFor(ex,S.week), last=lastFor(ex[0]), rt=rtOf({ex,syl,add,extra}), lo=syl?syl.lo:add?add.lo:null, hint=test?testHint(ex):hintFor(ex,last,light,rt,lo), sug=test?testSug(ex):suggest(ex,last,light,rt,lo), stl=light||test||!last?'':accStall(ex[0]);
+    const sets=setsFor(ex), rir=extra||test?null:rirFor(ex,S.week), last=lastFor(ex[0]), rt=rtOf({ex,syl,add,extra}), lo=syl?syl.lo:add?add.lo:null, rs=!test&&!light&&!!last&&ex[2]!=='max'&&rstWait(ex[0]), hint=test?testHint(ex):rs?rstHint(ex[0]):hintFor(ex,last,light,rt,lo), sug=test?testSug(ex):rs?rstSug(ex,last,rt,lo):suggest(ex,last,light,rt,lo), stl=light||test||!last?'':accStall(ex[0]);
     const rows=dr[key]||[], ei=key;
     const tgt=test?`<b>test: 1×3</b> z 1–2 powtórzeniami w zapasie, potem <b>2×5</b> ok. 10% lżej`:add?`<b>${ex[1]}×${add.lo}–${ex[2]}</b>, przerwa 2 min, ostatnie powtórzenie czyste`:extra?`<b>3×8–10</b>, na słabość w: ${esc(extra.for)}`:syl?`<b>${ex[1]}×${ex[2]==='max'?(syl.lab||'max'):syl.lo+'–'+ex[2]}</b>${ex[2]==='max'?', spokojne tempo, przerwa 60 s':light?', RIR 3':', RIR 1–2'}${ss?`, superseria z: ${esc(partner)}`:''}`:[ex[5]?`top set <b>1×${ex[5]}</b>, potem`:'', `<b>${ex[1]}×${ex[2]}</b>`, ex[3]?ex[3]:'', rir!=null?`RIR ${fmt(rir)}`:'', ss?`superseria z: ${esc(partner)}`:''].filter(Boolean).join(', ');
     const k=extra?'x':syl?'s':add?'a':'m'; let vNew=false;
